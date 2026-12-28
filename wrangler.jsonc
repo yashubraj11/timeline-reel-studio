@@ -2,6 +2,9 @@
   "$schema": "frontend/node_modules/wrangler/config-schema.json",
   "name": "timeline-reel-studio",
   "compatibility_date": "2026-12-17",
+  "build": {
+    "command": "npm --prefix frontend ci && npm --prefix frontend run build"
+  },
   "observability": {
     "enabled": true
   },
