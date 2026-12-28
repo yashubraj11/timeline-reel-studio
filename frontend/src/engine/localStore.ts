@@ -15,7 +15,7 @@ export interface LocalVideoRecord {
 const DB_NAME = "timeline_reel_studio_local_v1";
 const DB_VERSION = 1;
 const STORE_VIDEOS = "videos";
-export const TILE_CACHE_NAME = "trs-compliant-tiles-v1";
+export const TILE_CACHE_NAME = "trs-compliant-tiles-v2";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

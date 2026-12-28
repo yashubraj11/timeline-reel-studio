@@ -10,36 +10,35 @@ export interface TileProviderConfig {
   attribution: string;
   maxZoom: number;
   rasterTiles: string[];
-}
-
-const CARTO_SUBDOMAINS = ["a", "b", "c"];
-function pickSub(x: number, y: number): string {
-  return CARTO_SUBDOMAINS[Math.abs(x + y) % CARTO_SUBDOMAINS.length];
+  overlayRasterTiles?: string[];
 }
 
 export const COMPLIANT_TILE_PROVIDERS: Record<MapLayerId, TileProviderConfig> = {
   dark: {
     id: "dark",
-    label: "CARTO Dark Matter",
-    url: (z, x, y) => `https://${pickSub(x, y)}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`,
-    attribution: "© OpenStreetMap contributors © CARTO",
-    maxZoom: 18,
+    label: "Esri Dark Gray Canvas",
+    url: (z, x, y) =>
+      `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`,
+    overlayUrl: (z, x, y) =>
+      `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/${z}/${y}/${x}`,
+    attribution: "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors",
+    maxZoom: 16,
     rasterTiles: [
-      "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    ],
+    overlayRasterTiles: [
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
     ],
   },
   roadmap: {
     id: "roadmap",
-    label: "CARTO Voyager",
-    url: (z, x, y) => `https://${pickSub(x, y)}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}@2x.png`,
-    attribution: "© OpenStreetMap contributors © CARTO",
+    label: "Esri World Street Map",
+    url: (z, x, y) =>
+      `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+    attribution: "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors",
     maxZoom: 18,
     rasterTiles: [
-      "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-      "https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
-      "https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
     ],
   },
   satellite: {
@@ -48,11 +47,14 @@ export const COMPLIANT_TILE_PROVIDERS: Record<MapLayerId, TileProviderConfig> = 
     url: (z, x, y) =>
       `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
     overlayUrl: (z, x, y) =>
-      `https://${pickSub(x, y)}.basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}@2x.png`,
-    attribution: "Tiles © Esri — Maxar, Earthstar Geographics · Labels © CARTO / OSM",
+      `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
+    attribution: "Tiles © Esri — Maxar, Earthstar Geographics, USDA, USGS",
     maxZoom: 17,
     rasterTiles: [
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    ],
+    overlayRasterTiles: [
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
     ],
   },
   terrain: {

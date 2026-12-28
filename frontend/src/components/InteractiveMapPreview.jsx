@@ -21,24 +21,40 @@ function buildRasterStyle(layerId) {
   const provider =
     COMPLIANT_TILE_PROVIDERS[layerId] || COMPLIANT_TILE_PROVIDERS.dark;
 
+  const sources = {
+    "base-tiles": {
+      type: "raster",
+      tiles: provider.rasterTiles,
+      tileSize: 256,
+      attribution: provider.attribution,
+      maxzoom: provider.maxZoom,
+    },
+  };
+  const layers = [
+    {
+      id: "compliant-base",
+      type: "raster",
+      source: "base-tiles",
+    },
+  ];
+  if (provider.overlayRasterTiles?.length) {
+    sources["label-tiles"] = {
+      type: "raster",
+      tiles: provider.overlayRasterTiles,
+      tileSize: 256,
+      maxzoom: provider.maxZoom,
+    };
+    layers.push({
+      id: "compliant-labels",
+      type: "raster",
+      source: "label-tiles",
+    });
+  }
+
   return {
     version: 8,
-    sources: {
-      "base-tiles": {
-        type: "raster",
-        tiles: provider.rasterTiles,
-        tileSize: 256,
-        attribution: provider.attribution,
-        maxzoom: provider.maxZoom,
-      },
-    },
-    layers: [
-      {
-        id: "compliant-base",
-        type: "raster",
-        source: "base-tiles",
-      },
-    ],
+    sources,
+    layers,
   };
 }
 
