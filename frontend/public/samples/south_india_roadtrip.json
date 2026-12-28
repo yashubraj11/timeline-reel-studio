@@ -1,0 +1,344 @@
+{
+  "semanticSegments": [
+    {
+      "startTime": "2026-11-14T07:30:00Z",
+      "endTime": "2026-11-14T08:30:00Z",
+      "visit": {
+        "probability": 0.96,
+        "topCandidate": {
+          "semanticType": "TYPE_HOME",
+          "name": "Home Residence",
+          "placeLocation": {
+            "latLng": "12.971600\u00b0, 77.594600\u00b0"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-14T08:30:00Z",
+      "endTime": "2026-11-14T11:30:00Z",
+      "activity": {
+        "start": {
+          "latLng": "12.971600\u00b0, 77.594600\u00b0"
+        },
+        "end": {
+          "latLng": "12.295800\u00b0, 76.639400\u00b0"
+        },
+        "distanceMeters": 144500,
+        "topCandidate": {
+          "type": "IN_PASSENGER_VEHICLE",
+          "probability": 0.94
+        },
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latLng": "12.971600\u00b0, 77.594600\u00b0"
+            },
+            {
+              "latLng": "12.923680\u00b0, 77.499654\u00b0"
+            },
+            {
+              "latLng": "12.871468\u00b0, 77.407283\u00b0"
+            },
+            {
+              "latLng": "12.812036\u00b0, 77.319244\u00b0"
+            },
+            {
+              "latLng": "12.744748\u00b0, 77.235918\u00b0"
+            },
+            {
+              "latLng": "12.671461\u00b0, 77.156192\u00b0"
+            },
+            {
+              "latLng": "12.595939\u00b0, 77.077808\u00b0"
+            },
+            {
+              "latLng": "12.522652\u00b0, 76.998082\u00b0"
+            },
+            {
+              "latLng": "12.455364\u00b0, 76.914756\u00b0"
+            },
+            {
+              "latLng": "12.395932\u00b0, 76.826717\u00b0"
+            },
+            {
+              "latLng": "12.343720\u00b0, 76.734346\u00b0"
+            },
+            {
+              "latLng": "12.295800\u00b0, 76.639400\u00b0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-14T11:30:00Z",
+      "endTime": "2026-11-14T14:30:00Z",
+      "visit": {
+        "probability": 0.93,
+        "topCandidate": {
+          "semanticType": "UNKNOWN",
+          "name": "Mysuru Heritage District",
+          "placeLocation": {
+            "latLng": "12.305200\u00b0, 76.655200\u00b0"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-14T14:30:00Z",
+      "endTime": "2026-11-14T16:00:00Z",
+      "activity": {
+        "start": {
+          "latLng": "12.305200\u00b0, 76.655200\u00b0"
+        },
+        "end": {
+          "latLng": "12.313500\u00b0, 76.648000\u00b0"
+        },
+        "distanceMeters": 3800,
+        "topCandidate": {
+          "type": "WALKING",
+          "probability": 0.91
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-15T08:30:00Z",
+      "endTime": "2026-11-15T11:30:00Z",
+      "activity": {
+        "start": {
+          "latLng": "12.295800\u00b0, 76.639400\u00b0"
+        },
+        "end": {
+          "latLng": "12.424400\u00b0, 75.738200\u00b0"
+        },
+        "distanceMeters": 118400,
+        "topCandidate": {
+          "type": "IN_PASSENGER_VEHICLE",
+          "probability": 0.95
+        },
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latLng": "12.295800\u00b0, 76.639400\u00b0"
+            },
+            {
+              "latLng": "12.323710\u00b0, 76.547741\u00b0"
+            },
+            {
+              "latLng": "12.346471\u00b0, 76.459172\u00b0"
+            },
+            {
+              "latLng": "12.360567\u00b0, 76.375801\u00b0"
+            },
+            {
+              "latLng": "12.365236\u00b0, 76.298087\u00b0"
+            },
+            {
+              "latLng": "12.362707\u00b0, 76.224692\u00b0"
+            },
+            {
+              "latLng": "12.357493\u00b0, 76.152908\u00b0"
+            },
+            {
+              "latLng": "12.354964\u00b0, 76.079513\u00b0"
+            },
+            {
+              "latLng": "12.359633\u00b0, 76.001799\u00b0"
+            },
+            {
+              "latLng": "12.373729\u00b0, 75.918428\u00b0"
+            },
+            {
+              "latLng": "12.396490\u00b0, 75.829859\u00b0"
+            },
+            {
+              "latLng": "12.424400\u00b0, 75.738200\u00b0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-15T11:30:00Z",
+      "endTime": "2026-11-15T17:30:00Z",
+      "visit": {
+        "probability": 0.89,
+        "topCandidate": {
+          "name": "Madikeri Hill Viewpoint",
+          "placeLocation": {
+            "latLng": "12.424400\u00b0, 75.738200\u00b0"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-16T08:30:00Z",
+      "endTime": "2026-11-16T11:30:00Z",
+      "activity": {
+        "start": {
+          "latLng": "12.424400\u00b0, 75.738200\u00b0"
+        },
+        "end": {
+          "latLng": "12.914100\u00b0, 74.856000\u00b0"
+        },
+        "distanceMeters": 135000,
+        "topCandidate": {
+          "type": "IN_BUS",
+          "probability": 0.88
+        },
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latLng": "12.424400\u00b0, 75.738200\u00b0"
+            },
+            {
+              "latLng": "12.494881\u00b0, 75.630536\u00b0"
+            },
+            {
+              "latLng": "12.557842\u00b0, 75.527383\u00b0"
+            },
+            {
+              "latLng": "12.609284\u00b0, 75.431143\u00b0"
+            },
+            {
+              "latLng": "12.650595\u00b0, 75.340981\u00b0"
+            },
+            {
+              "latLng": "12.687905\u00b0, 75.253219\u00b0"
+            },
+            {
+              "latLng": "12.729216\u00b0, 75.163057\u00b0"
+            },
+            {
+              "latLng": "12.780658\u00b0, 75.066817\u00b0"
+            },
+            {
+              "latLng": "12.843619\u00b0, 74.963664\u00b0"
+            },
+            {
+              "latLng": "12.914100\u00b0, 74.856000\u00b0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-16T12:30:00Z",
+      "endTime": "2026-11-16T20:30:00Z",
+      "activity": {
+        "start": {
+          "latLng": "12.914100\u00b0, 74.856000\u00b0"
+        },
+        "end": {
+          "latLng": "9.931200\u00b0, 76.267300\u00b0"
+        },
+        "distanceMeters": 412000,
+        "topCandidate": {
+          "type": "IN_TRAIN",
+          "probability": 0.94
+        },
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latLng": "12.914100\u00b0, 74.856000\u00b0"
+            },
+            {
+              "latLng": "12.735577\u00b0, 74.937885\u00b0"
+            },
+            {
+              "latLng": "12.553537\u00b0, 75.021879\u00b0"
+            },
+            {
+              "latLng": "12.365073\u00b0, 75.109728\u00b0"
+            },
+            {
+              "latLng": "12.168386\u00b0, 75.202511\u00b0"
+            },
+            {
+              "latLng": "11.963101\u00b0, 75.300453\u00b0"
+            },
+            {
+              "latLng": "11.750329\u00b0, 75.402886\u00b0"
+            },
+            {
+              "latLng": "11.532476\u00b0, 75.508369\u00b0"
+            },
+            {
+              "latLng": "11.312824\u00b0, 75.614931\u00b0"
+            },
+            {
+              "latLng": "11.094971\u00b0, 75.720414\u00b0"
+            },
+            {
+              "latLng": "10.882199\u00b0, 75.822847\u00b0"
+            },
+            {
+              "latLng": "10.676914\u00b0, 75.920789\u00b0"
+            },
+            {
+              "latLng": "10.480227\u00b0, 76.013572\u00b0"
+            },
+            {
+              "latLng": "10.291763\u00b0, 76.101421\u00b0"
+            },
+            {
+              "latLng": "10.109723\u00b0, 76.185415\u00b0"
+            },
+            {
+              "latLng": "9.931200\u00b0, 76.267300\u00b0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-16T20:30:00Z",
+      "endTime": "2026-11-17T01:30:00Z",
+      "visit": {
+        "probability": 0.92,
+        "topCandidate": {
+          "name": "Fort Kochi Waterfront",
+          "placeLocation": {
+            "latLng": "9.965800\u00b0, 76.242100\u00b0"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-17T09:30:00Z",
+      "endTime": "2026-11-17T10:48:00Z",
+      "activity": {
+        "start": {
+          "latLng": "10.152000\u00b0, 76.401900\u00b0"
+        },
+        "end": {
+          "latLng": "13.198600\u00b0, 77.706600\u00b0"
+        },
+        "distanceMeters": 368000,
+        "topCandidate": {
+          "type": "FLYING",
+          "probability": 0.98
+        }
+      }
+    },
+    {
+      "startTime": "2026-11-14T08:30:00Z",
+      "endTime": "2026-11-14T09:30:00Z",
+      "timelinePath": [
+        {
+          "point": "12.971600\u00b0, 77.594600\u00b0",
+          "durationMinutesOffsetFromStartTime": "0"
+        },
+        {
+          "point": "12.971600\u00b0, 77.594600\u00b0",
+          "durationMinutesOffsetFromStartTime": "1"
+        },
+        {
+          "point": "12.820000\u00b0, 77.310000\u00b0",
+          "durationMinutesOffsetFromStartTime": "25"
+        }
+      ]
+    }
+  ]
+}

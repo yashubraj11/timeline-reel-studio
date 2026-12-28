@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Yashu">
+  <defs>
+    <linearGradient id="yashuBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="50%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#8b5cf6" />
+    </linearGradient>
+    <linearGradient id="yashuInner" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1220" />
+      <stop offset="100%" stop-color="#111a2e" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#yashuBg)" />
+  <rect x="10" y="10" width="108" height="108" rx="23" fill="url(#yashuInner)" opacity="0.92" />
+  <text
+    x="64"
+    y="72"
+    text-anchor="middle"
+    font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif"
+    font-size="34"
+    font-weight="800"
+    letter-spacing="-1"
+    fill="url(#yashuBg)"
+  >Yashu</text>
+  <path
+    d="M34 86 Q64 98 94 86"
+    fill="none"
+    stroke="url(#yashuBg)"
+    stroke-width="4"
+    stroke-linecap="round"
+    opacity="0.85"
+  />
+</svg>

@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgba(34, 211, 238, 0.12), transparent),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(139, 92, 246, 0.10), transparent);
+    min-height: 100vh;
+  }
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(13, 21, 38, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+/* MapLibre control polish */
+.maplibregl-ctrl-attrib {
+  font-size: 9px !important;
+  background: rgba(7, 11, 20, 0.65) !important;
+  color: rgba(148, 163, 184, 0.8) !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: rgba(34, 211, 238, 0.8) !important;
+}
+
+@keyframes splashRise {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes splashBar {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@keyframes splashFullZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+.animate-splash-rise {
+  animation: splashFullZoomIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-splash-bar {
+  animation: splashBar 1.55s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes yashuZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+    letter-spacing: -0.05em;
+    filter: blur(10px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.12);
+    letter-spacing: 0.1em;
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    letter-spacing: 0.06em;
+    filter: blur(0px);
+  }
+}
+
+.animate-yashu-zoom-in {
+  display: inline-block;
+  animation: yashuZoomIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+}

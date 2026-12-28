@@ -1,0 +1,218 @@
+{
+  "timelineObjects": [
+    {
+      "placeVisit": {
+        "location": {
+          "latitudeE7": 488566000,
+          "longitudeE7": 23522000,
+          "name": "Paris Central"
+        },
+        "duration": {
+          "startTimestamp": "2026-09-05T08:00:00Z",
+          "endTimestamp": "2026-09-05T11:00:00Z"
+        },
+        "visitConfidence": 95
+      }
+    },
+    {
+      "activitySegment": {
+        "startLocation": {
+          "latitudeE7": 488566000,
+          "longitudeE7": 23522000
+        },
+        "endLocation": {
+          "latitudeE7": 457640000,
+          "longitudeE7": 48357000
+        },
+        "duration": {
+          "startTimestamp": "2026-09-05T11:00:00Z",
+          "endTimestamp": "2026-09-05T13:06:00Z"
+        },
+        "distance": 465000,
+        "activityType": "IN_TRAIN",
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latE7": 488566000,
+              "lngE7": 23522000
+            },
+            {
+              "latE7": 486078930,
+              "lngE7": 25585100
+            },
+            {
+              "latE7": 483488870,
+              "lngE7": 27709990
+            },
+            {
+              "latE7": 480725530,
+              "lngE7": 29938850
+            },
+            {
+              "latE7": 477773630,
+              "lngE7": 32280840
+            },
+            {
+              "latE7": 474677770,
+              "lngE7": 34709210
+            },
+            {
+              "latE7": 471528230,
+              "lngE7": 37169790
+            },
+            {
+              "latE7": 468432370,
+              "lngE7": 39598160
+            },
+            {
+              "latE7": 465480470,
+              "lngE7": 41940150
+            },
+            {
+              "latE7": 462717130,
+              "lngE7": 44169010
+            },
+            {
+              "latE7": 460127070,
+              "lngE7": 46293900
+            },
+            {
+              "latE7": 457640000,
+              "lngE7": 48357000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "placeVisit": {
+        "location": {
+          "latitudeE7": 457640000,
+          "longitudeE7": 48357000,
+          "name": "Lyon Old Town"
+        },
+        "duration": {
+          "startTimestamp": "2026-09-05T13:06:00Z",
+          "endTimestamp": "2026-09-05T20:00:00Z"
+        },
+        "visitConfidence": 92
+      }
+    },
+    {
+      "activitySegment": {
+        "startLocation": {
+          "latitudeE7": 457640000,
+          "longitudeE7": 48357000
+        },
+        "endLocation": {
+          "latitudeE7": 462044000,
+          "longitudeE7": 61432000
+        },
+        "duration": {
+          "startTimestamp": "2026-09-06T10:00:00Z",
+          "endTimestamp": "2026-09-06T12:00:00Z"
+        },
+        "distance": 148000,
+        "activityType": "IN_TRAIN"
+      }
+    },
+    {
+      "placeVisit": {
+        "location": {
+          "latitudeE7": 462044000,
+          "longitudeE7": 61432000,
+          "name": "Geneva Lakefront"
+        },
+        "duration": {
+          "startTimestamp": "2026-09-06T12:00:00Z",
+          "endTimestamp": "2026-09-06T19:00:00Z"
+        },
+        "visitConfidence": 94
+      }
+    },
+    {
+      "activitySegment": {
+        "startLocation": {
+          "latitudeE7": 462044000,
+          "longitudeE7": 61432000
+        },
+        "endLocation": {
+          "latitudeE7": 473769000,
+          "longitudeE7": 85417000
+        },
+        "duration": {
+          "startTimestamp": "2026-09-07T10:00:00Z",
+          "endTimestamp": "2026-09-07T13:00:00Z"
+        },
+        "distance": 278000,
+        "activityType": "IN_PASSENGER_VEHICLE",
+        "waypointPath": {
+          "waypoints": [
+            {
+              "latE7": 462044000,
+              "lngE7": 61432000
+            },
+            {
+              "latE7": 463326170,
+              "lngE7": 63482700
+            },
+            {
+              "latE7": 464539670,
+              "lngE7": 65574600
+            },
+            {
+              "latE7": 465637660,
+              "lngE7": 67735810
+            },
+            {
+              "latE7": 466609940,
+              "lngE7": 69972440
+            },
+            {
+              "latE7": 467486240,
+              "lngE7": 72266660
+            },
+            {
+              "latE7": 468326760,
+              "lngE7": 74582340
+            },
+            {
+              "latE7": 469203060,
+              "lngE7": 76876560
+            },
+            {
+              "latE7": 470175340,
+              "lngE7": 79113190
+            },
+            {
+              "latE7": 471273330,
+              "lngE7": 81274400
+            },
+            {
+              "latE7": 472486830,
+              "lngE7": 83366300
+            },
+            {
+              "latE7": 473769000,
+              "lngE7": 85417000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "placeVisit": {
+        "location": {
+          "latitudeE7": 473769000,
+          "longitudeE7": 85417000,
+          "name": "Zurich Riverside"
+        },
+        "duration": {
+          "startTimestamp": "2026-09-07T13:00:00Z",
+          "endTimestamp": "2026-09-07T20:00:00Z"
+        },
+        "visitConfidence": 90
+      }
+    }
+  ]
+}

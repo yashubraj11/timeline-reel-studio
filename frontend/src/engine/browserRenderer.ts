@@ -1,0 +1,799 @@
+import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import type {
+  ClientRenderConfig,
+  CompatibilityReport,
+  JourneySegment,
+  ResolutionSpec,
+  SceneRenderState,
+  Storyboard,
+  StoryboardScene,
+  VideoTheme,
+} from "../types/timeline";
+import { encodeAmbientTrack } from "./audioSynth";
+import { getResolutionSpec } from "./compatibility";
+import { chaikinSmooth, formatDistance, greatCircleArc, resamplePolyline } from "./geo";
+import { buildSceneMapCanvas, type StitchedMapCanvas } from "./tileService";
+
+export interface RenderProgressEvent {
+  stage: string;
+  currentFrame: number;
+  totalFrames: number;
+  fpsRender: number;
+  etaSeconds: number | null;
+  percent: number;
+  scenes: SceneRenderState[];
+  tabSuspended?: boolean;
+}
+
+export interface RenderedVideoResult {
+  blob: Blob;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  fps: number;
+  durationSeconds: number;
+  codec: string;
+  hasAudio: boolean;
+  attribution: string;
+}
+
+function easeInOutCubic(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c < 0.5 ? 4 * c * c * c : 1 - ((-2 * c + 2) ** 3) / 2;
+}
+
+function preparePolyline(j: JourneySegment, target = 84): Array<[number, number]> {
+  let raw: Array<[number, number]> = j.waypoints.map((p) => [p.lat, p.lng]);
+  if (raw.length < 2) {
+    raw = [
+      [j.start_location.lat, j.start_location.lng],
+      [j.end_location.lat, j.end_location.lng],
+    ];
+  }
+  if (j.activity_type === "FLYING" || j.activity_type === "POSSIBLE_FLIGHT") {
+    return greatCircleArc(raw[0][0], raw[0][1], raw[raw.length - 1][0], raw[raw.length - 1][1], target);
+  }
+  return resamplePolyline(chaikinSmooth(raw, 2), target);
+}
+
+function drawVehicleIcon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angleRad: number,
+  size: number,
+  iconKey: string,
+  accent: string
+): void {
+  const key = (iconKey || "pin").toLowerCase();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.shadowBlur = Math.max(4, size * 0.22);
+  ctx.shadowOffsetY = Math.max(1, size * 0.08);
+
+  if (key === "plane") {
+    ctx.rotate(angleRad);
+    const u = size * 0.48;
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(u * 1.1, 0);
+    ctx.lineTo(u * 0.25, -u * 0.16);
+    ctx.lineTo(-u * 0.28, -u * 0.96);
+    ctx.lineTo(-u * 0.48, -u * 0.94);
+    ctx.lineTo(-u * 0.22, -u * 0.14);
+    ctx.lineTo(-u * 0.85, -u * 0.12);
+    ctx.lineTo(-u * 1.0, -u * 0.42);
+    ctx.lineTo(-u * 0.9, 0);
+    ctx.lineTo(-u * 1.0, u * 0.42);
+    ctx.lineTo(-u * 0.85, u * 0.12);
+    ctx.lineTo(-u * 0.22, u * 0.14);
+    ctx.lineTo(-u * 0.48, u * 0.94);
+    ctx.lineTo(-u * 0.28, u * 0.96);
+    ctx.lineTo(u * 0.25, u * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  const dx = Math.cos(angleRad);
+  const dy = Math.sin(angleRad);
+  if (dx < 0) {
+    ctx.scale(-1, 1);
+    const tilt = Math.max(-0.36, Math.min(0.36, Math.atan2(dy, Math.abs(dx))));
+    ctx.rotate(tilt);
+  } else {
+    const tilt = Math.max(-0.36, Math.min(0.36, Math.atan2(dy, Math.max(1e-4, dx))));
+    ctx.rotate(tilt);
+  }
+
+  const u = size * 0.45;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (key === "car") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.95, u * 0.22);
+    ctx.lineTo(-u * 0.88, -u * 0.08);
+    ctx.lineTo(-u * 0.54, -u * 0.46);
+    ctx.lineTo(u * 0.22, -u * 0.46);
+    ctx.lineTo(u * 0.56, -u * 0.08);
+    ctx.lineTo(u * 0.98, 0);
+    ctx.lineTo(u * 1.0, u * 0.28);
+    ctx.lineTo(-u * 0.95, u * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.46, -u * 0.08);
+    ctx.lineTo(-u * 0.34, -u * 0.36);
+    ctx.lineTo(u * 0.16, -u * 0.36);
+    ctx.lineTo(u * 0.42, -u * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2, u * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.82, u * 0.06);
+    ctx.lineTo(u * 0.88, u * 0.06);
+    ctx.stroke();
+    for (const wx of [-u * 0.52, u * 0.54]) {
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(wx, u * 0.28, u * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.beginPath();
+      ctx.arc(wx, u * 0.28, u * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (key === "motorcycle") {
+    for (const wx of [-u * 0.58, u * 0.58]) {
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = Math.max(2, u * 0.14);
+      ctx.beginPath();
+      ctx.arc(wx, u * 0.26, u * 0.3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2.5, u * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.52, u * 0.16);
+    ctx.lineTo(-u * 0.1, -u * 0.22);
+    ctx.lineTo(u * 0.34, -u * 0.28);
+    ctx.lineTo(u * 0.58, u * 0.26);
+    ctx.stroke();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = Math.max(2, u * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(u * 0.24, -u * 0.52);
+    ctx.lineTo(u * 0.38, -u * 0.28);
+    ctx.stroke();
+  } else if (key === "train" || key === "subway") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.94, u * 0.24);
+    ctx.lineTo(-u * 0.94, -u * 0.34);
+    ctx.lineTo(u * 0.48, -u * 0.34);
+    ctx.lineTo(u * 1.0, u * 0.08);
+    ctx.lineTo(u * 1.0, u * 0.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-u * 0.8, -u * 0.22, u * 1.12, u * 0.22);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2, u * 0.15);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.92, u * 0.1);
+    ctx.lineTo(u * 0.9, u * 0.1);
+    ctx.stroke();
+  } else if (key === "bus") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.roundRect(-u * 0.92, -u * 0.42, u * 1.84, u * 0.68, u * 0.16);
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(-u * 0.78, -u * 0.28, u * 1.56, u * 0.28);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2, u * 0.14);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.88, u * 0.12);
+    ctx.lineTo(u * 0.88, u * 0.12);
+    ctx.stroke();
+  } else if (key === "ferry") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.86, -u * 0.04);
+    ctx.lineTo(u * 1.0, -u * 0.04);
+    ctx.lineTo(u * 0.68, u * 0.34);
+    ctx.lineTo(-u * 0.7, u * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-u * 0.5, -u * 0.36, u * 0.82, u * 0.32);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2, u * 0.13);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.74, u * 0.12);
+    ctx.lineTo(u * 0.84, u * 0.12);
+    ctx.stroke();
+  } else if (key === "walk" || key === "run") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.arc(0, -u * 0.64, u * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2.5, u * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(0, -u * 0.38);
+    ctx.lineTo(-u * 0.06, u * 0.1);
+    ctx.stroke();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = Math.max(2, u * 0.16);
+    ctx.beginPath();
+    ctx.moveTo(-u * 0.36, -u * 0.04);
+    ctx.lineTo(0, -u * 0.32);
+    ctx.lineTo(u * 0.38, -u * 0.1);
+    ctx.moveTo(-u * 0.38, u * 0.62);
+    ctx.lineTo(-u * 0.06, u * 0.1);
+    ctx.lineTo(u * 0.38, u * 0.62);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = Math.max(1.5, u * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(u * 0.86, 0);
+    ctx.lineTo(-u * 0.54, -u * 0.48);
+    ctx.lineTo(-u * 0.22, 0);
+    ctx.lineTo(-u * 0.54, u * 0.48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRouteStyled(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  j: JourneySegment,
+  scale: number,
+  active: boolean
+): void {
+  if (pts.length < 2) return;
+  const col = j.trip_color || "#22D3EE";
+  const rs = j.classification_status === "low_confidence" || j.activity_type === "UNKNOWN" ? "unknown" : j.route_style || "car";
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+
+  if (rs === "unknown" || rs === "flight_arc_dashed") {
+    ctx.globalAlpha = active ? 0.88 : 0.45;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(2, (active ? 5 : 3) * scale);
+    ctx.setLineDash([12 * scale, 10 * scale]);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (rs === "ferry" || rs === "cycle") {
+    ctx.globalAlpha = active ? 0.95 : 0.55;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(2.5, (active ? 6 : 3.5) * scale);
+    ctx.setLineDash(rs === "ferry" ? [18 * scale, 9 * scale] : [11 * scale, 7 * scale]);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (rs === "footpath") {
+    ctx.fillStyle = col;
+    ctx.globalAlpha = active ? 0.95 : 0.55;
+    const step = Math.max(8, 13 * scale);
+    let acc = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i][0] - pts[i - 1][0];
+      const dy = pts[i][1] - pts[i - 1][1];
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      let pos = step - acc;
+      while (pos <= len) {
+        const t = pos / len;
+        ctx.beginPath();
+        ctx.arc(pts[i - 1][0] + dx * t, pts[i - 1][1] + dy * t, Math.max(2, (active ? 4 : 2.5) * scale), 0, Math.PI * 2);
+        ctx.fill();
+        pos += step;
+      }
+      acc = len - (pos - step);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Soft outer glow + bold line + white inner core
+  if (active) {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 16 * scale;
+  }
+  ctx.globalAlpha = active ? 0.98 : 0.55;
+  ctx.strokeStyle = col;
+  ctx.lineWidth = Math.max(2.5, (active ? (rs === "bus" ? 9 : 7) : 3.5) * scale);
+  ctx.stroke();
+
+  if (active) {
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,255,255,0.92)";
+    ctx.lineWidth = Math.max(1.5, 2.6 * scale);
+    ctx.stroke();
+  }
+
+  if (rs === "rail") {
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    const step = Math.max(10, 18 * scale);
+    let acc = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i][0] - pts[i - 1][0];
+      const dy = pts[i][1] - pts[i - 1][1];
+      const len = Math.hypot(dx, dy);
+      if (len < 0.01) continue;
+      const nx = -dy / len;
+      const ny = dx / len;
+      let pos = step - acc;
+      while (pos <= len) {
+        const t = pos / len;
+        const px = pts[i - 1][0] + dx * t;
+        const py = pts[i - 1][1] + dy * t;
+        const hl = (active ? 8 : 5) * scale;
+        ctx.beginPath();
+        ctx.moveTo(px - nx * hl, py - ny * hl);
+        ctx.lineTo(px + nx * hl, py + ny * hl);
+        ctx.stroke();
+        pos += step;
+      }
+      acc = len - (pos - step);
+    }
+  }
+  ctx.restore();
+}
+
+function renderFrameToCanvas(params: {
+  ctx: CanvasRenderingContext2D;
+  spec: ResolutionSpec;
+  theme: VideoTheme;
+  scene: StoryboardScene;
+  mapCanvas: StitchedMapCanvas;
+  scenePaths: Array<{ journey: JourneySegment; px: Array<[number, number]> }>;
+  prevPaths: Array<{ journey: JourneySegment; px: Array<[number, number]> }>;
+  localT: number;
+  globalT: number;
+  title: string;
+}): void {
+  const { ctx, spec, theme, scene, mapCanvas, scenePaths, prevPaths, localT, globalT, title } = params;
+  const W = spec.width;
+  const H = spec.height;
+  const scale = Math.min(W, H) / 1080;
+
+  // Gentle camera zoom without leaving canvas bounds
+  const cw = mapCanvas.canvas.width;
+  const ch = mapCanvas.canvas.height;
+  const zoom =
+    scene.scene_type === "closing"
+      ? 1.12 - 0.1 * easeInOutCubic(localT)
+      : 1.0 + 0.08 * Math.sin(localT * Math.PI * 0.85);
+  const cropW = Math.min(cw, cw / zoom);
+  const cropH = Math.min(ch, ch / zoom);
+  const left = (cw - cropW) * 0.5;
+  const top = (ch - cropH) * 0.5;
+  const sx = W / cropW;
+  const sy = H / cropH;
+  const toScreen = (pt: [number, number]): [number, number] => [(pt[0] - left) * sx, (pt[1] - top) * sy];
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(mapCanvas.canvas, left, top, cropW, cropH, 0, 0, W, H);
+
+  // Subtle top/bottom gradient scrim for readable HUD typography
+  const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+  topGrad.addColorStop(0, theme === "memories" ? "rgba(38,26,14,0.68)" : "rgba(4,9,18,0.78)");
+  topGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, W, H * 0.28);
+
+  const botGrad = ctx.createLinearGradient(0, H * 0.82, 0, H);
+  botGrad.addColorStop(0, "rgba(0,0,0,0)");
+  botGrad.addColorStop(1, "rgba(4,9,18,0.75)");
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, H * 0.82, W, H * 0.18);
+
+  // Draw persistent previous trips
+  for (const p of prevPaths) {
+    const sp = p.px.map(toScreen);
+    drawRouteStyled(ctx, sp, p.journey, scale, false);
+  }
+
+  // Draw active chapter legs completing 100% smoothly by localT = 0.94
+  const n = scenePaths.length;
+  let activePt: [number, number] | null = null;
+  let activeAngle = 0;
+  let activeIcon = "pin";
+  let activeCol = scene.trip_color || "#22D3EE";
+  let drawnKm = scene.prior_distance_km || 0;
+
+  if (scene.scene_type !== "closing") {
+    scenePaths.forEach((p, idx) => {
+      if (p.px.length < 2) return;
+      const win = 0.94;
+      let startF = 0.03;
+      let segDur = 0.9;
+      if (n > 1 && n <= 7) {
+        const slot = win / n;
+        const gap = Math.min(0.045, slot * 0.22);
+        startF = idx * slot + gap * 0.5;
+        segDur = Math.max(0.04, slot - gap);
+      } else if (n > 7) {
+        segDur = Math.max(0.06, Math.min(0.16, 1.35 / n));
+        startF = idx * ((win - segDur) / Math.max(1, n - 1));
+      }
+      const prog = easeInOutCubic(Math.max(0, Math.min(1, (localT - startF) / segDur)));
+      if (prog <= 0.01) return;
+
+      const sp = p.px.map(toScreen);
+      const kMax = Math.max(2, Math.round(prog * (sp.length - 1)) + 1);
+      const partial = sp.slice(0, kMax);
+      drawRouteStyled(ctx, partial, p.journey, scale, true);
+      drawnKm += p.journey.distance_km * prog;
+
+      const look = Math.max(0, partial.length - 4);
+      const dx = partial[partial.length - 1][0] - partial[look][0];
+      const dy = partial[partial.length - 1][1] - partial[look][1];
+      const angle = Math.hypot(dx, dy) > 0.2 ? Math.atan2(dy, dx) : activeAngle;
+
+      if (prog < 0.99 || (idx === n - 1 && !activePt)) {
+        activePt = partial[partial.length - 1];
+        activeAngle = angle;
+        activeIcon = p.journey.vehicle_icon || "pin";
+        activeCol = p.journey.trip_color || activeCol;
+      }
+    });
+  }
+
+  if (activePt) {
+    const markerSize = Math.max(30, 44 * scale);
+    if (theme === "minimal") {
+      drawVehicleIcon(ctx, activePt[0], activePt[1], activeAngle, markerSize * 1.15, activeIcon, activeCol);
+    } else {
+      // Crisp glowing arrow
+      ctx.save();
+      ctx.translate(activePt[0], activePt[1]);
+      ctx.rotate(activeAngle);
+      const u = markerSize * 0.48;
+      ctx.fillStyle = activeCol;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(u, 0);
+      ctx.lineTo(-u * 0.65, -u * 0.56);
+      ctx.lineTo(-u * 0.28, 0);
+      ctx.lineTo(-u * 0.65, u * 0.56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Top-center travel.mp4 style HUD
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.font = `600 ${Math.round(30 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText(title || "Timeline Reel Studio", W * 0.5, Math.round(78 * scale));
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `800 ${Math.round(92 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const kmText = drawnKm >= 100 ? Math.round(drawnKm).toLocaleString() : drawnKm.toFixed(1);
+  ctx.fillText(`${kmText} km`, W * 0.5, Math.round(166 * scale));
+
+  if (scene.date_label) {
+    ctx.fillStyle = "rgba(34,211,238,0.95)";
+    ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText(scene.date_label, W * 0.5, Math.round(212 * scale));
+  }
+
+  // Progress bar across top HUD
+  const barW = Math.min(W * 0.62, 680 * scale);
+  const barX = (W - barW) * 0.5;
+  const barY = Math.round(234 * scale);
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(barX, barY, barW, Math.max(3, 5 * scale));
+  ctx.fillStyle = activeCol;
+  ctx.fillRect(barX, barY, barW * globalT, Math.max(3, 5 * scale));
+
+  // Attribution (required by tile providers!) + creator credit on closing frame
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(226,232,240,0.78)";
+  ctx.font = `500 ${Math.max(11, Math.round(15 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText(mapCanvas.attribution, Math.round(24 * scale), H - Math.round(26 * scale));
+
+  if (scene.scene_type === "closing") {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.font = `700 ${Math.max(12, Math.round(18 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText("by Yashu · @yashu__b_raj", W - Math.round(24 * scale), H - Math.round(26 * scale));
+  }
+}
+
+export async function renderClientVideoMp4(params: {
+  storyboard: Storyboard;
+  journeys: JourneySegment[];
+  config: ClientRenderConfig;
+  compatibility: CompatibilityReport;
+  signal: AbortSignal;
+  onProgress: (ev: RenderProgressEvent) => void;
+}): Promise<RenderedVideoResult> {
+  const { storyboard, journeys, config, compatibility, signal, onProgress } = params;
+  if (!compatibility.webCodecsAvailable || typeof VideoEncoder === "undefined") {
+    throw new Error(
+      "WebCodecs VideoEncoder is unavailable in this browser. Open in Chrome, Edge, or Safari 16.4+ to export H.264 MP4 directly on your device."
+    );
+  }
+
+  let spec = getResolutionSpec(config.resolution_id, config.orientation);
+  // Safety downgrade if 4K wasn't actually supported
+  if (
+    spec.id === "uhd_4k" &&
+    ((config.orientation === "portrait" && !compatibility.canAttempt4kPortrait) ||
+      (config.orientation === "landscape" && !compatibility.canAttempt4kLandscape))
+  ) {
+    spec = getResolutionSpec("hd_1080p", config.orientation);
+  }
+
+  const codec =
+    compatibility.supportedVideoCodecs.find((c) => c === "avc1.640033") ||
+    compatibility.supportedVideoCodecs[0] ||
+    "avc1.4d002a";
+
+  const hasAudioSupport =
+    compatibility.audioEncoderAvailable && compatibility.supportedAudioCodecs.includes("mp4a.40.2");
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: "avc", width: spec.width, height: spec.height },
+    audio: hasAudioSupport ? { codec: "aac", numberOfChannels: 2, sampleRate: 48000 } : undefined,
+    fastStart: "in-memory",
+  });
+
+  let videoError: Error | null = null;
+  const videoEncoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => {
+      videoError = e instanceof Error ? e : new Error(String(e));
+    },
+  });
+
+  videoEncoder.configure({
+    codec,
+    width: spec.width,
+    height: spec.height,
+    bitrate: spec.videoBitrate,
+    framerate: spec.fps,
+  });
+
+  const scenes = storyboard.scenes;
+  const frameCounts = scenes.map((s) => Math.max(1, Math.round(s.duration_seconds * spec.fps)));
+  const totalFrames = frameCounts.reduce((a, b) => a + b, 0);
+  const sceneStates: SceneRenderState[] = scenes.map((s, idx) => ({
+    sceneId: s.id,
+    index: idx + 1,
+    title: s.title,
+    status: "pending",
+    framesDone: 0,
+    framesTotal: frameCounts[idx],
+  }));
+
+  const journeyMap = new Map(journeys.map((j) => [j.id, j]));
+  const frameCanvas = document.createElement("canvas");
+  frameCanvas.width = spec.width;
+  frameCanvas.height = spec.height;
+  const ctx = frameCanvas.getContext("2d", { alpha: false })!;
+
+  const startWall = performance.now();
+  let framesDone = 0;
+  let lastAttribution = "";
+  const frameDurationUs = Math.round(1_000_000 / spec.fps);
+
+  const onVis = () => {
+    if (document.hidden) {
+      onProgress({
+        stage: "Tab paused — keep this tab open while exporting…",
+        currentFrame: framesDone,
+        totalFrames,
+        fpsRender: 0,
+        etaSeconds: null,
+        percent: Math.round((framesDone / Math.max(1, totalFrames)) * 100),
+        scenes: sceneStates.map((s) => ({ ...s })),
+        tabSuspended: true,
+      });
+    }
+  };
+  document.addEventListener("visibilitychange", onVis);
+
+  try {
+    for (let sIdx = 0; sIdx < scenes.length; sIdx++) {
+      if (signal.aborted) {
+        sceneStates[sIdx].status = "cancelled";
+        throw new DOMException("Render cancelled by user", "AbortError");
+      }
+      const scene = scenes[sIdx];
+      const nFrames = frameCounts[sIdx];
+      sceneStates[sIdx].status = "rendering";
+
+      const bounds = scene.camera_bounds || { min_lat: 12.8, max_lat: 13.2, min_lng: 77.4, max_lng: 77.8 };
+      onProgress({
+        stage: `Loading compliant tiles for scene ${sIdx + 1}/${scenes.length}: ${scene.title}…`,
+        currentFrame: framesDone,
+        totalFrames,
+        fpsRender: 0,
+        etaSeconds: null,
+        percent: Math.round((framesDone / Math.max(1, totalFrames)) * 100),
+        scenes: sceneStates.map((s) => ({ ...s })),
+      });
+
+      // Render ONE scene at a time and release its stitched map buffer immediately afterwards!
+      let mapCanvas: StitchedMapCanvas | null = null;
+      try {
+        mapCanvas = await buildSceneMapCanvas({
+          bounds,
+          theme: config.theme,
+          mapLayer: config.map_layer,
+          width: spec.width,
+          height: spec.height,
+          offlineOnly: config.privacy.offline_map_only,
+          signal,
+        });
+        lastAttribution = mapCanvas.attribution;
+
+        const scenePaths = scene.journey_ids
+          .map((id) => journeyMap.get(id))
+          .filter(Boolean)
+          .map((j) => ({
+            journey: j!,
+            px: preparePolyline(j!).map(([la, ln]) => mapCanvas!.project(la, ln)),
+          }));
+        const prevPaths = scene.previous_journey_ids
+          .map((id) => journeyMap.get(id))
+          .filter(Boolean)
+          .map((j) => ({
+            journey: j!,
+            px: preparePolyline(j!).map(([la, ln]) => mapCanvas!.project(la, ln)),
+          }));
+
+        for (let f = 0; f < nFrames; f++) {
+          if (signal.aborted) {
+            sceneStates[sIdx].status = "cancelled";
+            throw new DOMException("Render cancelled by user", "AbortError");
+          }
+          if (videoError) throw videoError;
+
+          const localT = f / Math.max(1, nFrames - 1);
+          const globalT = framesDone / Math.max(1, totalFrames - 1);
+          renderFrameToCanvas({
+            ctx,
+            spec,
+            theme: config.theme,
+            scene,
+            mapCanvas,
+            scenePaths,
+            prevPaths,
+            localT,
+            globalT,
+            title: config.title,
+          });
+
+          const vf = new VideoFrame(frameCanvas, {
+            timestamp: framesDone * frameDurationUs,
+            duration: frameDurationUs,
+          });
+          videoEncoder.encode(vf, { keyFrame: f === 0 || framesDone % spec.fps === 0 });
+          vf.close(); // Immediately free GPU/CPU frame buffer!
+
+          // Gentle backpressure so browser memory never explodes on 4K
+          if (videoEncoder.encodeQueueSize > 8) {
+            await new Promise((r) => setTimeout(r, 8));
+          }
+
+          framesDone++;
+          sceneStates[sIdx].framesDone = f + 1;
+
+          if (framesDone % 5 === 0 || f === nFrames - 1) {
+            const elapsedSec = Math.max(0.05, (performance.now() - startWall) / 1000);
+            const fpsR = framesDone / elapsedSec;
+            const eta = (totalFrames - framesDone) / Math.max(0.1, fpsR);
+            onProgress({
+              stage: `Encoding ${spec.label} · Scene ${sIdx + 1}/${scenes.length}: ${scene.title}`,
+              currentFrame: framesDone,
+              totalFrames,
+              fpsRender: Math.round(fpsR * 10) / 10,
+              etaSeconds: Math.round(eta),
+              percent: Math.round((framesDone / Math.max(1, totalFrames)) * 96),
+              scenes: sceneStates.map((s) => ({ ...s })),
+            });
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+        sceneStates[sIdx].status = "completed";
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          sceneStates[sIdx].status = "failed";
+          sceneStates[sIdx].error = err?.message || "Scene failed";
+        }
+        throw err;
+      } finally {
+        mapCanvas?.release(); // Free scene tile canvas immediately!
+      }
+    }
+
+    await videoEncoder.flush();
+    videoEncoder.close();
+
+    let hasAudio = false;
+    if (hasAudioSupport) {
+      onProgress({
+        stage: "Synthesizing & muxing AAC soundtrack…",
+        currentFrame: framesDone,
+        totalFrames,
+        fpsRender: 0,
+        etaSeconds: 2,
+        percent: 98,
+        scenes: sceneStates.map((s) => ({ ...s })),
+      });
+      hasAudio = await encodeAmbientTrack({
+        trackId: config.music_track,
+        durationSeconds: totalFrames / spec.fps,
+        bitrate: spec.audioBitrate,
+        onChunk: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      });
+    }
+
+    muxer.finalize();
+    const blob = new Blob([target.buffer], { type: "video/mp4" });
+    onProgress({
+      stage: `Completed ${spec.label} MP4 — ready to preview & download.`,
+      currentFrame: totalFrames,
+      totalFrames,
+      fpsRender: 0,
+      etaSeconds: 0,
+      percent: 100,
+      scenes: sceneStates.map((s) => ({ ...s })),
+    });
+
+    return {
+      blob,
+      sizeBytes: blob.size,
+      width: spec.width,
+      height: spec.height,
+      fps: spec.fps,
+      durationSeconds: Math.round((totalFrames / spec.fps) * 10) / 10,
+      codec,
+      hasAudio,
+      attribution: lastAttribution,
+    };
+  } finally {
+    document.removeEventListener("visibilitychange", onVis);
+    frameCanvas.width = 0;
+    frameCanvas.height = 0;
+    try {
+      if (videoEncoder.state !== "closed") videoEncoder.close();
+    } catch {
+      // ignore
+    }
+  }
+}
