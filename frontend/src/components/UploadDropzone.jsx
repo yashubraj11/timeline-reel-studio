@@ -10,6 +10,9 @@ import {
   Eye,
   Film,
   ArrowRight,
+  ExternalLink,
+  Copy,
+  Check,
 } from "lucide-react";
 
 const FEATURE_PILLS = [
@@ -30,6 +33,20 @@ export default function UploadDropzone({
 }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const isInAppBrowser =
+    typeof navigator !== "undefined" && /Instagram|FBAN|FBAV/i.test(navigator.userAgent || "");
+
+  const handleCopyLink = (e) => {
+    e.stopPropagation();
+    const url = typeof window !== "undefined" ? window.location.href : "https://timeline-reel-studio.yashubraj11.workers.dev";
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(url).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }).catch(() => {});
+    }
+  };
 
   const handleFiles = (files) => {
     const file = files?.[0];
@@ -132,6 +149,32 @@ export default function UploadDropzone({
             />
             Auto-delete uploaded source JSON after processing
           </label>
+        </div>
+
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`relative mx-auto mt-4 flex max-w-xl flex-wrap items-center justify-center gap-2 rounded-2xl border px-4 py-2.5 text-[11px] sm:text-xs ${
+            isInAppBrowser
+              ? "border-amber-400/50 bg-amber-500/15 text-amber-100"
+              : "border-cyan-400/25 bg-cyan-500/10 text-cyan-100"
+          }`}
+        >
+          <ExternalLink className={`h-3.5 w-3.5 shrink-0 ${isInAppBrowser ? "text-amber-300" : "text-cyan-300"}`} />
+          <span>
+            {isInAppBrowser ? (
+              <><strong>Instagram Browser detected:</strong> tap <strong>⋮ → Open in Chrome</strong> to upload your JSON & export videos.</>
+            ) : (
+              <>Best in <strong>Chrome</strong> (or Safari). Opened from Instagram? Tap <strong>⋮ → Open in Chrome</strong> to upload files.</>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/30 px-2.5 py-0.5 text-[10px] font-bold text-white transition hover:bg-black/50"
+          >
+            {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+            {copied ? "Copied!" : "Copy link"}
+          </button>
         </div>
       </div>
 
