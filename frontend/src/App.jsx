@@ -668,17 +668,30 @@ export default function App() {
                           <Calendar className="h-4 w-4 text-cyan-400" />
                           <h3 className="text-sm font-bold text-white">Filter Year, Dates & Trip Distance</h3>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setMinTripKm((v) => (v >= 40 ? 0 : 40))}
-                          className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
-                            minTripKm >= 40
-                              ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
-                              : "border-white/10 bg-obsidian/70 text-slate-300 hover:border-cyan-400/50"
-                          }`}
-                        >
-                          {minTripKm >= 40 ? "Showing ≥ 40 km trips" : "Filter ≥ 40 km trips"}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setMinTripKm((v) => (v === 5 ? 0 : 5))}
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+                              minTripKm === 5
+                                ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                                : "border-white/10 bg-obsidian/70 text-slate-300 hover:border-emerald-400/50"
+                            }`}
+                          >
+                            ≥ 5 km
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMinTripKm((v) => (v >= 40 ? 0 : 40))}
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+                              minTripKm >= 40
+                                ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                                : "border-white/10 bg-obsidian/70 text-slate-300 hover:border-cyan-400/50"
+                            }`}
+                          >
+                            {minTripKm >= 40 ? "≥ 40 km ✓" : "≥ 40 km"}
+                          </button>
+                        </div>
                       </div>
 
                       {availableYears.length > 1 && (
