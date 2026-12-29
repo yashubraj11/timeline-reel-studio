@@ -522,51 +522,57 @@ function drawPlaceCallouts(
   W: number,
   H: number,
   theme: VideoTheme,
-  scale: number
+  scale: number,
+  popPhase = 0
 ): void {
   if (!items.length) return;
   const sorted = [...items].sort((a, b) => b.priority - a.priority);
   const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
-  const fontSize = Math.max(13, Math.round(22 * scale));
-  const padX = Math.round(10 * scale);
-  const padY = Math.round(5 * scale);
+  const baseFont = Math.max(14, Math.round(23 * scale));
   const topSafe = Math.round(260 * scale);
   const botSafe = H - Math.round(70 * scale);
 
   ctx.save();
-  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.textBaseline = "middle";
 
-  for (const item of sorted) {
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
     const cleanLabel = (item.label || "").trim();
     if (isGenericAreaLabel(cleanLabel)) continue;
     if (item.x < 18 || item.x > W - 18 || item.y < topSafe || item.y > botSafe) continue;
 
-    const isMinimal = theme === "minimal";
     const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
 
-    // Location pin dot (elevated contrast halo on 3rd theme so it never merges with lines)
+    // Gentle pop-out zoom differentiating visited stops from flat background map labels
+    const popAmt = 1.06 + 0.08 * Math.sin(popPhase * Math.PI * 2 + i * 0.9);
+    const fontSize = Math.round(baseFont * popAmt);
+    const padX = Math.round(11 * scale * popAmt);
+    const padY = Math.round(6 * scale * popAmt);
+    const dotInPillR = Math.max(3.5, 5.2 * scale * popAmt);
+    const dotGap = Math.round(8 * scale);
+
+    ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+
+    // Glowing anchor pin dot with white halo ring
     ctx.save();
-    if (isMinimal) {
-      ctx.shadowColor = "rgba(0,0,0,0.85)";
-      ctx.shadowBlur = Math.max(6, 12 * scale);
-    }
+    ctx.shadowColor = item.isOrigin ? "#f43f5e" : item.color;
+    ctx.shadowBlur = Math.max(8, 16 * scale);
     ctx.beginPath();
-    ctx.arc(item.x, item.y, Math.max(4, (item.isOrigin ? 8.5 : isMinimal ? 7 : 5.5) * scale), 0, Math.PI * 2);
-    ctx.fillStyle = item.isOrigin ? "#f43f5e" : "#ffffff";
+    ctx.arc(item.x, item.y, Math.max(5, (item.isOrigin ? 9.5 : 7.5) * scale * (0.96 + 0.08 * popAmt)), 0, Math.PI * 2);
+    ctx.fillStyle = item.isOrigin ? "#f43f5e" : item.color;
     ctx.fill();
-    ctx.lineWidth = Math.max(1.8, (isMinimal ? 3 : 2.2) * scale);
-    ctx.strokeStyle = item.isOrigin ? "#ffffff" : item.color;
+    ctx.lineWidth = Math.max(2, 2.8 * scale);
+    ctx.strokeStyle = "#ffffff";
     ctx.stroke();
     ctx.restore();
 
     const tw = ctx.measureText(shortLabel).width;
-    const bw = tw + padX * 2;
+    const bw = tw + padX * 2 + dotInPillR * 2 + dotGap;
     const bh = fontSize + padY * 2;
-    const liftY = isMinimal ? Math.round(28 * scale) : Math.round(12 * scale);
+    const liftY = Math.round(28 * scale);
     const lx = Math.max(12, Math.min(W - bw - 12, item.x - bw * 0.5));
     const ly = item.y - bh - liftY;
-    const box = { x1: lx - 4, y1: ly - 4, x2: lx + bw + 4, y2: ly + bh + 4 };
+    const box = { x1: lx - 5, y1: ly - 5, x2: lx + bw + 5, y2: ly + bh + 5 };
     if (box.y1 < topSafe - 16) continue;
 
     const overlaps = placedBoxes.some(
@@ -575,49 +581,43 @@ function drawPlaceCallouts(
     if (overlaps) continue;
     placedBoxes.push(box);
 
-    // Crisp vertical stem lifting the label cleanly ABOVE route lines
-    if (theme === "dark_map" || theme === "satellite" || isMinimal) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(item.x, item.y - (isMinimal ? 8 : 6) * scale);
-      ctx.lineTo(item.x, ly + bh);
-      ctx.strokeStyle = isMinimal ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.55)";
-      ctx.lineWidth = Math.max(1.2, (isMinimal ? 2.2 : 1.5) * scale);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Pill background matching theme (solid dark + colored border + shadow on 3rd theme)
+    // Crisp vertical stem lifting the visited-stop badge ABOVE routes & passive map labels
     ctx.save();
-    if (isMinimal) {
-      ctx.shadowColor = "rgba(0,0,0,0.88)";
-      ctx.shadowBlur = Math.max(8, 16 * scale);
-      ctx.shadowOffsetY = Math.round(3 * scale);
-    }
+    ctx.beginPath();
+    ctx.moveTo(item.x, item.y - Math.round(8 * scale));
+    ctx.lineTo(item.x, ly + bh);
+    ctx.strokeStyle = theme === "memories" ? "rgba(120, 80, 40, 0.85)" : "rgba(255,255,255,0.92)";
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    ctx.stroke();
+    ctx.restore();
+
+    // Pop-out highlighted pill background with colored glow + crisp border (ALL themes)
+    ctx.save();
+    ctx.shadowColor = theme === "memories" ? "rgba(42, 26, 10, 0.48)" : "rgba(0, 0, 0, 0.9)";
+    ctx.shadowBlur = Math.max(10, 18 * scale);
+    ctx.shadowOffsetY = Math.round(4 * scale);
+
     ctx.fillStyle =
       theme === "memories"
-        ? "rgba(252, 246, 232, 0.92)"
-        : theme === "dark_map"
-        ? "rgba(7, 16, 28, 0.86)"
-        : isMinimal
-        ? "rgba(5, 10, 20, 0.94)"
-        : "rgba(9, 14, 24, 0.80)";
-    ctx.strokeStyle =
-      theme === "memories"
-        ? "rgba(120, 80, 40, 0.45)"
-        : isMinimal
-        ? item.color
-        : "rgba(255,255,255,0.32)";
-    ctx.lineWidth = Math.max(1.2, (isMinimal ? 2.2 : 1.2) * scale);
+        ? "rgba(254, 248, 232, 0.97)"
+        : "rgba(7, 14, 26, 0.95)";
+    ctx.strokeStyle = item.isOrigin ? "#f43f5e" : item.color;
+    ctx.lineWidth = Math.max(1.8, 2.5 * scale);
     ctx.beginPath();
-    ctx.roundRect(lx, ly, bw, bh, Math.round(9 * scale));
+    ctx.roundRect(lx, ly, bw, bh, Math.round(11 * scale));
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    ctx.textAlign = "center";
+    // Colored stop indicator dot inside pill
+    ctx.beginPath();
+    ctx.arc(lx + padX + dotInPillR, ly + bh * 0.5, dotInPillR, 0, Math.PI * 2);
+    ctx.fillStyle = item.isOrigin ? "#f43f5e" : item.color;
+    ctx.fill();
+
+    ctx.textAlign = "left";
     ctx.fillStyle = theme === "memories" ? "#291a0d" : "#ffffff";
-    ctx.fillText(shortLabel, lx + bw * 0.5, ly + bh * 0.5 + 1);
+    ctx.fillText(shortLabel, lx + padX + dotInPillR * 2 + dotGap, ly + bh * 0.5 + 1);
   }
   ctx.restore();
 }
@@ -840,8 +840,8 @@ function renderFrameToCanvas(params: {
     ctx.restore();
   }
 
-  // Draw clean, non-overlapping place callouts above routes & labels
-  drawPlaceCallouts(ctx, callouts, W, H, theme, scale);
+  // Draw highlighted pop-out visited stop badges above routes & passive map labels
+  drawPlaceCallouts(ctx, callouts, W, H, theme, scale, globalT * 6);
 
   // Pulsing radar beacon + moving vehicle/arrow marker
   if (activePt) {
