@@ -365,6 +365,215 @@ function drawRouteStyled(
   ctx.restore();
 }
 
+function createGrainCanvas(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(128, 128);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (Math.random() * 255) | 0;
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+    d[i + 3] = 28;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+function drawThemeAtmosphere(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  theme: VideoTheme,
+  grainPattern: CanvasPattern | null
+): void {
+  // Theme color tint
+  if (theme === "memories") {
+    ctx.fillStyle = "rgba(194, 146, 84, 0.16)";
+    ctx.fillRect(0, 0, W, H);
+  } else if (theme === "dark_map") {
+    ctx.fillStyle = "rgba(3, 14, 24, 0.22)";
+    ctx.fillRect(0, 0, W, H);
+  } else if (theme === "satellite" || theme === "minimal") {
+    ctx.fillStyle = "rgba(6, 12, 22, 0.10)";
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Cinematic radial vignette
+  const cx = W * 0.5;
+  const cy = H * 0.52;
+  const maxR = Math.hypot(cx, cy);
+  const vig = ctx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR * 1.05);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  if (theme === "memories") {
+    vig.addColorStop(1, "rgba(42, 26, 10, 0.56)");
+  } else if (theme === "dark_map") {
+    vig.addColorStop(1, "rgba(2, 6, 14, 0.64)");
+  } else {
+    vig.addColorStop(1, "rgba(2, 6, 14, 0.42)");
+  }
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle film grain on cinematic themes
+  if (grainPattern && (theme === "memories" || theme === "dark_map" || theme === "satellite")) {
+    ctx.save();
+    ctx.globalAlpha = theme === "memories" ? 0.55 : 0.25;
+    ctx.fillStyle = grainPattern;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+}
+
+function drawFlowingArrows(
+  ctx: CanvasRenderingContext2D,
+  pts: Array<[number, number]>,
+  color: string,
+  scale: number,
+  phase: number
+): void {
+  if (pts.length < 2) return;
+  const spacing = Math.max(46, 78 * scale);
+  const headLen = Math.max(7, 11.5 * scale);
+  let dist = (phase % 1) * spacing;
+
+  ctx.save();
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1.2, 2 * scale);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.globalAlpha = 0.94;
+
+  for (let i = 1; i < pts.length; i++) {
+    const x0 = pts[i - 1][0];
+    const y0 = pts[i - 1][1];
+    const dx = pts[i][0] - x0;
+    const dy = pts[i][1] - y0;
+    const segLen = Math.hypot(dx, dy);
+    if (segLen < 0.1) continue;
+
+    while (dist <= segLen) {
+      const t = dist / segLen;
+      const px = x0 + dx * t;
+      const py = y0 + dy * t;
+      const angle = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.moveTo(headLen * 0.72, 0);
+      ctx.lineTo(-headLen * 0.55, -headLen * 0.52);
+      ctx.lineTo(-headLen * 0.22, 0);
+      ctx.lineTo(-headLen * 0.55, headLen * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      dist += spacing;
+    }
+    dist -= segLen;
+  }
+  ctx.restore();
+}
+
+interface CalloutCandidate {
+  x: number;
+  y: number;
+  label: string;
+  color: string;
+  priority: number;
+  isOrigin?: boolean;
+}
+
+function drawPlaceCallouts(
+  ctx: CanvasRenderingContext2D,
+  items: CalloutCandidate[],
+  W: number,
+  H: number,
+  theme: VideoTheme,
+  scale: number
+): void {
+  if (!items.length) return;
+  const sorted = [...items].sort((a, b) => b.priority - a.priority);
+  const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  const fontSize = Math.max(13, Math.round(22 * scale));
+  const padX = Math.round(10 * scale);
+  const padY = Math.round(5 * scale);
+  const topSafe = Math.round(260 * scale);
+  const botSafe = H - Math.round(70 * scale);
+
+  ctx.save();
+  ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.textBaseline = "middle";
+
+  for (const item of sorted) {
+    const cleanLabel = (item.label || "").trim();
+    if (!cleanLabel || cleanLabel.length < 2) continue;
+    if (cleanLabel.toLowerCase().includes("private area") || cleanLabel.toLowerCase().includes("masked")) {
+      continue;
+    }
+    if (item.x < 18 || item.x > W - 18 || item.y < topSafe || item.y > botSafe) continue;
+
+    const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
+
+    // Always draw subtle location pin dot
+    ctx.beginPath();
+    ctx.arc(item.x, item.y, Math.max(3.5, (item.isOrigin ? 7.5 : 5.5) * scale), 0, Math.PI * 2);
+    ctx.fillStyle = item.isOrigin ? "#f43f5e" : "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    ctx.strokeStyle = item.isOrigin ? "#ffffff" : item.color;
+    ctx.stroke();
+
+    const tw = ctx.measureText(shortLabel).width;
+    const bw = tw + padX * 2;
+    const bh = fontSize + padY * 2;
+    const lx = Math.max(12, Math.min(W - bw - 12, item.x - bw * 0.5));
+    const ly = item.y - bh - Math.round(12 * scale);
+    const box = { x1: lx - 4, y1: ly - 4, x2: lx + bw + 4, y2: ly + bh + 4 };
+    if (box.y1 < topSafe - 16) continue;
+
+    const overlaps = placedBoxes.some(
+      (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+    );
+    if (overlaps) continue;
+    placedBoxes.push(box);
+
+    // Subtle stem for Dark/Satellite
+    if (theme === "dark_map" || theme === "satellite") {
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y - 6 * scale);
+      ctx.lineTo(item.x, ly + bh);
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      ctx.stroke();
+    }
+
+    // Pill background matching theme
+    ctx.fillStyle =
+      theme === "memories"
+        ? "rgba(252, 246, 232, 0.92)"
+        : theme === "dark_map"
+        ? "rgba(7, 16, 28, 0.84)"
+        : "rgba(9, 14, 24, 0.78)";
+    ctx.strokeStyle = theme === "memories" ? "rgba(120, 80, 40, 0.45)" : "rgba(255,255,255,0.28)";
+    ctx.lineWidth = Math.max(1, 1.2 * scale);
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, bw, bh, Math.round(8 * scale));
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#f8fafc";
+    ctx.fillText(shortLabel, lx + bw * 0.5, ly + bh * 0.5 + 1);
+  }
+  ctx.restore();
+}
+
 function renderFrameToCanvas(params: {
   ctx: CanvasRenderingContext2D;
   spec: ResolutionSpec;
@@ -376,13 +585,30 @@ function renderFrameToCanvas(params: {
   localT: number;
   globalT: number;
   title: string;
+  grainPattern: CanvasPattern | null;
+  totalTrips: number;
+  dateRangeLabel: string;
 }): void {
-  const { ctx, spec, theme, scene, mapCanvas, scenePaths, prevPaths, localT, globalT, title } = params;
+  const {
+    ctx,
+    spec,
+    theme,
+    scene,
+    mapCanvas,
+    scenePaths,
+    prevPaths,
+    localT,
+    globalT,
+    title,
+    grainPattern,
+    totalTrips,
+    dateRangeLabel,
+  } = params;
   const W = spec.width;
   const H = spec.height;
   const scale = Math.min(W, H) / 1080;
 
-  // Gentle camera zoom without leaving canvas bounds
+  // Gentle cinematic camera zoom without leaving canvas bounds
   const cw = mapCanvas.canvas.width;
   const ch = mapCanvas.canvas.height;
   const zoom =
@@ -400,23 +626,27 @@ function renderFrameToCanvas(params: {
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(mapCanvas.canvas, left, top, cropW, cropH, 0, 0, W, H);
 
+  // Theme atmosphere, color grade, vignette & subtle film grain
+  drawThemeAtmosphere(ctx, W, H, theme, grainPattern);
+
   // Subtle top/bottom gradient scrim for readable HUD typography
   const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.28);
-  topGrad.addColorStop(0, theme === "memories" ? "rgba(38,26,14,0.68)" : "rgba(4,9,18,0.78)");
+  topGrad.addColorStop(0, theme === "memories" ? "rgba(38,26,14,0.72)" : "rgba(4,9,18,0.82)");
   topGrad.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = topGrad;
   ctx.fillRect(0, 0, W, H * 0.28);
 
-  const botGrad = ctx.createLinearGradient(0, H * 0.82, 0, H);
+  const botGrad = ctx.createLinearGradient(0, H * 0.84, 0, H);
   botGrad.addColorStop(0, "rgba(0,0,0,0)");
-  botGrad.addColorStop(1, "rgba(4,9,18,0.75)");
+  botGrad.addColorStop(1, "rgba(4,9,18,0.76)");
   ctx.fillStyle = botGrad;
-  ctx.fillRect(0, H * 0.82, W, H * 0.18);
+  ctx.fillRect(0, H * 0.84, W, H * 0.16);
 
-  // Draw persistent previous trips
+  // Persistent previous trips (brighter on closing overview!)
+  const isClosing = scene.scene_type === "closing";
   for (const p of prevPaths) {
     const sp = p.px.map(toScreen);
-    drawRouteStyled(ctx, sp, p.journey, scale, false);
+    drawRouteStyled(ctx, sp, p.journey, scale, isClosing);
   }
 
   // Draw active chapter legs completing 100% smoothly by localT = 0.94
@@ -425,9 +655,36 @@ function renderFrameToCanvas(params: {
   let activeAngle = 0;
   let activeIcon = "pin";
   let activeCol = scene.trip_color || "#22D3EE";
+  let activeLegLabel = "";
   let drawnKm = scene.prior_distance_km || 0;
+  const callouts: CalloutCandidate[] = [];
 
-  if (scene.scene_type !== "closing") {
+  if (isClosing) {
+    prevPaths.forEach((p, idx) => {
+      if (!p.px.length) return;
+      const startPt = toScreen(p.px[0]);
+      const endPt = toScreen(p.px[p.px.length - 1]);
+      if (p.journey.start_label) {
+        callouts.push({
+          x: startPt[0],
+          y: startPt[1],
+          label: p.journey.start_label,
+          color: p.journey.trip_color || activeCol,
+          priority: idx === 0 ? 10 : 5,
+          isOrigin: idx === 0,
+        });
+      }
+      if (p.journey.end_label) {
+        callouts.push({
+          x: endPt[0],
+          y: endPt[1],
+          label: p.journey.end_label,
+          color: p.journey.trip_color || activeCol,
+          priority: 6,
+        });
+      }
+    });
+  } else {
     scenePaths.forEach((p, idx) => {
       if (p.px.length < 2) return;
       const win = 0.94;
@@ -449,7 +706,54 @@ function renderFrameToCanvas(params: {
       const kMax = Math.max(2, Math.round(prog * (sp.length - 1)) + 1);
       const partial = sp.slice(0, kMax);
       drawRouteStyled(ctx, partial, p.journey, scale, true);
+
+      // Spaced flowing directional chevrons along the drawn route
+      const rs =
+        p.journey.classification_status === "low_confidence" || p.journey.activity_type === "UNKNOWN"
+          ? "unknown"
+          : p.journey.route_style || "car";
+      if (theme !== "minimal" && rs !== "footpath") {
+        drawFlowingArrows(ctx, partial, p.journey.trip_color || activeCol, scale, globalT * 10);
+      }
+
       drawnKm += p.journey.distance_km * prog;
+
+      // Collect origin / via / destination callouts for this leg
+      const sPt = sp[0];
+      const ePt = sp[sp.length - 1];
+      if (p.journey.start_label) {
+        callouts.push({
+          x: sPt[0],
+          y: sPt[1],
+          label: p.journey.start_label,
+          color: p.journey.trip_color || activeCol,
+          priority: 10 + (n - idx) * 0.1,
+          isOrigin: idx === 0,
+        });
+      }
+      if (prog > 0.72 && p.journey.end_label) {
+        callouts.push({
+          x: ePt[0],
+          y: ePt[1],
+          label: p.journey.end_label,
+          color: p.journey.trip_color || activeCol,
+          priority: 9.5 + (n - idx) * 0.1,
+        });
+      }
+      if (p.journey.via_points?.length) {
+        for (const vp of p.journey.via_points) {
+          if (prog >= vp.frac && vp.label) {
+            const vIdx = Math.min(sp.length - 1, Math.max(0, Math.round(vp.frac * (sp.length - 1))));
+            callouts.push({
+              x: sp[vIdx][0],
+              y: sp[vIdx][1],
+              label: vp.label,
+              color: p.journey.trip_color || activeCol,
+              priority: 6.5,
+            });
+          }
+        }
+      }
 
       const look = Math.max(0, partial.length - 4);
       const dx = partial[partial.length - 1][0] - partial[look][0];
@@ -461,23 +765,46 @@ function renderFrameToCanvas(params: {
         activeAngle = angle;
         activeIcon = p.journey.vehicle_icon || "pin";
         activeCol = p.journey.trip_color || activeCol;
+        const fromL = (p.journey.start_label || "").trim();
+        const toL = (p.journey.end_label || "").trim();
+        const modeL = (p.journey.mode_display || p.journey.activity_type || "").replace(/_/g, " ");
+        if (fromL && toL && fromL !== toL) {
+          activeLegLabel = `${fromL} → ${toL}${modeL ? ` · ${modeL}` : ""}`;
+        } else if (modeL) {
+          activeLegLabel = modeL;
+        }
       }
     });
   }
 
+  // Draw clean, non-overlapping place callouts above routes
+  drawPlaceCallouts(ctx, callouts, W, H, theme, scale);
+
+  // Pulsing radar beacon + moving vehicle/arrow marker
   if (activePt) {
     const markerSize = Math.max(30, 44 * scale);
+    const pulse = (globalT * 18) % 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(activePt[0], activePt[1], markerSize * (0.48 + pulse * 0.95), 0, Math.PI * 2);
+    ctx.strokeStyle = activeCol;
+    ctx.globalAlpha = (1 - pulse) * 0.72;
+    ctx.lineWidth = Math.max(2, 3.2 * scale);
+    ctx.stroke();
+    ctx.restore();
+
     if (theme === "minimal") {
-      drawVehicleIcon(ctx, activePt[0], activePt[1], activeAngle, markerSize * 1.15, activeIcon, activeCol);
+      drawVehicleIcon(ctx, activePt[0], activePt[1], activeAngle, markerSize * 1.18, activeIcon, activeCol);
     } else {
-      // Crisp glowing arrow
       ctx.save();
       ctx.translate(activePt[0], activePt[1]);
       ctx.rotate(activeAngle);
-      const u = markerSize * 0.48;
+      ctx.shadowColor = activeCol;
+      ctx.shadowBlur = Math.max(8, 18 * scale);
+      const u = markerSize * 0.52;
       ctx.fillStyle = activeCol;
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.lineWidth = Math.max(1.8, 2.5 * scale);
       ctx.beginPath();
       ctx.moveTo(u, 0);
       ctx.lineTo(-u * 0.65, -u * 0.56);
@@ -490,9 +817,14 @@ function renderFrameToCanvas(params: {
     }
   }
 
-  // Top-center travel.mp4 style HUD
+  // Top-center travel.mp4 style HUD with crisp readable shadows
+  ctx.save();
   ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.shadowBlur = Math.round(14 * scale);
+  ctx.shadowOffsetY = Math.round(3 * scale);
+
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
   ctx.font = `600 ${Math.round(30 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillText(title || "Timeline Reel Studio", W * 0.5, Math.round(78 * scale));
 
@@ -501,11 +833,15 @@ function renderFrameToCanvas(params: {
   const kmText = drawnKm >= 100 ? Math.round(drawnKm).toLocaleString() : drawnKm.toFixed(1);
   ctx.fillText(`${kmText} km`, W * 0.5, Math.round(166 * scale));
 
-  if (scene.date_label) {
-    ctx.fillStyle = "rgba(34,211,238,0.95)";
+  const subText = isClosing
+    ? `${totalTrips} ${totalTrips === 1 ? "trip" : "trips"}${dateRangeLabel ? ` · ${dateRangeLabel}` : ""}`
+    : scene.date_label || "";
+  if (subText) {
+    ctx.fillStyle = theme === "memories" ? "rgba(253,230,138,0.96)" : "rgba(34,211,238,0.96)";
     ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(scene.date_label, W * 0.5, Math.round(212 * scale));
+    ctx.fillText(subText, W * 0.5, Math.round(212 * scale));
   }
+  ctx.restore();
 
   // Progress bar across top HUD
   const barW = Math.min(W * 0.62, 680 * scale);
@@ -516,15 +852,40 @@ function renderFrameToCanvas(params: {
   ctx.fillStyle = activeCol;
   ctx.fillRect(barX, barY, barW * globalT, Math.max(3, 5 * scale));
 
+  // Subtle active leg pill below progress bar
+  if (!isClosing && activeLegLabel) {
+    ctx.save();
+    const pFont = Math.max(12, Math.round(19 * scale));
+    ctx.font = `600 ${pFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const clipped = activeLegLabel.length > 46 ? `${activeLegLabel.slice(0, 45)}…` : activeLegLabel;
+    const pw = ctx.measureText(clipped).width + Math.round(24 * scale);
+    const ph = pFont + Math.round(12 * scale);
+    const px = (W - pw) * 0.5;
+    const py = barY + Math.round(16 * scale);
+    ctx.fillStyle = "rgba(7, 13, 24, 0.72)";
+    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, ph * 0.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillText(clipped, W * 0.5, py + ph * 0.5 + 1);
+    ctx.restore();
+  }
+
   // Attribution (required by tile providers!) + creator credit on closing frame
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "rgba(226,232,240,0.78)";
   ctx.font = `500 ${Math.max(11, Math.round(15 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillText(mapCanvas.attribution, Math.round(24 * scale), H - Math.round(26 * scale));
 
-  if (scene.scene_type === "closing") {
+  if (isClosing) {
     ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
     ctx.font = `700 ${Math.max(12, Math.round(18 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
     ctx.fillText("by Yashu · @yashu__b_raj", W - Math.round(24 * scale), H - Math.round(26 * scale));
   }
@@ -604,6 +965,12 @@ export async function renderClientVideoMp4(params: {
   frameCanvas.width = spec.width;
   frameCanvas.height = spec.height;
   const ctx = frameCanvas.getContext("2d", { alpha: false })!;
+  const grainCanvas = createGrainCanvas();
+  const grainPattern = ctx.createPattern(grainCanvas, "repeat");
+  const totalTrips = journeys.length;
+  const dateRangeLabel =
+    storyboard.subtitle ||
+    (config.date_start && config.date_end ? `${config.date_start} – ${config.date_end}` : "");
 
   const startWall = performance.now();
   let framesDone = 0;
@@ -696,6 +1063,9 @@ export async function renderClientVideoMp4(params: {
             localT,
             globalT,
             title: config.title,
+            grainPattern,
+            totalTrips,
+            dateRangeLabel,
           });
 
           const vf = new VideoFrame(frameCanvas, {
@@ -790,6 +1160,8 @@ export async function renderClientVideoMp4(params: {
     document.removeEventListener("visibilitychange", onVis);
     frameCanvas.width = 0;
     frameCanvas.height = 0;
+    grainCanvas.width = 0;
+    grainCanvas.height = 0;
     try {
       if (videoEncoder.state !== "closed") videoEncoder.close();
     } catch {
