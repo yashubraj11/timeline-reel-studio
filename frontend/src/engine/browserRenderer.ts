@@ -516,6 +516,72 @@ function isGenericAreaLabel(label: string): boolean {
   return ["home", "work", "office", "residence", "unknown", "stop", "start", "end"].includes(s);
 }
 
+interface CalloutPalette {
+  fill: string;
+  text: string;
+  stem: string;
+  shadow: string;
+  cardFill: string;
+  cardBorder: string;
+  cardMuted: string;
+}
+
+function getCalloutPalette(theme: VideoTheme, mapLayer?: string): CalloutPalette {
+  if (mapLayer === "roadmap") {
+    return {
+      fill: "rgba(255, 255, 255, 0.96)",
+      text: "#0f172a",
+      stem: "rgba(15, 23, 42, 0.62)",
+      shadow: "rgba(15, 23, 42, 0.28)",
+      cardFill: "rgba(255, 255, 255, 0.92)",
+      cardBorder: "rgba(15, 23, 42, 0.14)",
+      cardMuted: "#334155",
+    };
+  }
+  if (theme === "memories" || mapLayer === "terrain") {
+    return {
+      fill: "rgba(252, 245, 226, 0.97)",
+      text: "#2c1a0a",
+      stem: "rgba(120, 80, 40, 0.85)",
+      shadow: "rgba(42, 26, 10, 0.48)",
+      cardFill: "rgba(44, 28, 12, 0.86)",
+      cardBorder: "rgba(253, 230, 138, 0.26)",
+      cardMuted: "#fef3c7",
+    };
+  }
+  if (mapLayer === "natural_earth") {
+    return {
+      fill: "rgba(9, 22, 38, 0.95)",
+      text: "#f1f5f9",
+      stem: "rgba(226, 232, 240, 0.88)",
+      shadow: "rgba(2, 8, 18, 0.88)",
+      cardFill: "rgba(9, 22, 38, 0.86)",
+      cardBorder: "rgba(125, 211, 252, 0.24)",
+      cardMuted: "#cbd5e1",
+    };
+  }
+  if (theme === "satellite" || theme === "minimal" || mapLayer === "satellite") {
+    return {
+      fill: "rgba(8, 20, 24, 0.94)",
+      text: "#ffffff",
+      stem: "rgba(255, 255, 255, 0.92)",
+      shadow: "rgba(0, 0, 0, 0.90)",
+      cardFill: "rgba(8, 20, 24, 0.84)",
+      cardBorder: "rgba(255, 255, 255, 0.20)",
+      cardMuted: "#e2e8f0",
+    };
+  }
+  return {
+    fill: "rgba(6, 16, 22, 0.94)",
+    text: "#f8fafc",
+    stem: "rgba(241, 245, 249, 0.88)",
+    shadow: "rgba(0, 0, 0, 0.92)",
+    cardFill: "rgba(6, 16, 22, 0.86)",
+    cardBorder: "rgba(34, 211, 238, 0.24)",
+    cardMuted: "#e2e8f0",
+  };
+}
+
 function drawPlaceCallouts(
   ctx: CanvasRenderingContext2D,
   items: CalloutCandidate[],
@@ -523,9 +589,11 @@ function drawPlaceCallouts(
   H: number,
   theme: VideoTheme,
   scale: number,
-  popPhase = 0
+  popPhase = 0,
+  mapLayer?: string
 ): void {
   if (!items.length) return;
+  const pal = getCalloutPalette(theme, mapLayer);
   const sorted = [...items].sort((a, b) => b.priority - a.priority);
   const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
   const baseFont = Math.max(14, Math.round(23 * scale));
@@ -586,21 +654,18 @@ function drawPlaceCallouts(
     ctx.beginPath();
     ctx.moveTo(item.x, item.y - Math.round(8 * scale));
     ctx.lineTo(item.x, ly + bh);
-    ctx.strokeStyle = theme === "memories" ? "rgba(120, 80, 40, 0.85)" : "rgba(255,255,255,0.92)";
+    ctx.strokeStyle = pal.stem;
     ctx.lineWidth = Math.max(1.5, 2.2 * scale);
     ctx.stroke();
     ctx.restore();
 
-    // Pop-out highlighted pill background with colored glow + crisp border (ALL themes)
+    // Pop-out highlighted pill background aligned to theme + map layer palette
     ctx.save();
-    ctx.shadowColor = theme === "memories" ? "rgba(42, 26, 10, 0.48)" : "rgba(0, 0, 0, 0.9)";
+    ctx.shadowColor = pal.shadow;
     ctx.shadowBlur = Math.max(10, 18 * scale);
     ctx.shadowOffsetY = Math.round(4 * scale);
 
-    ctx.fillStyle =
-      theme === "memories"
-        ? "rgba(254, 248, 232, 0.97)"
-        : "rgba(7, 14, 26, 0.95)";
+    ctx.fillStyle = pal.fill;
     ctx.strokeStyle = item.isOrigin ? "#f43f5e" : item.color;
     ctx.lineWidth = Math.max(1.8, 2.5 * scale);
     ctx.beginPath();
@@ -616,7 +681,7 @@ function drawPlaceCallouts(
     ctx.fill();
 
     ctx.textAlign = "left";
-    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#ffffff";
+    ctx.fillStyle = pal.text;
     ctx.fillText(shortLabel, lx + padX + dotInPillR * 2 + dotGap, ly + bh * 0.5 + 1);
   }
   ctx.restore();
@@ -626,6 +691,7 @@ function renderFrameToCanvas(params: {
   ctx: CanvasRenderingContext2D;
   spec: ResolutionSpec;
   theme: VideoTheme;
+  mapLayer?: string;
   scene: StoryboardScene;
   mapCanvas: StitchedMapCanvas;
   scenePaths: Array<{ journey: JourneySegment; px: Array<[number, number]> }>;
@@ -641,6 +707,7 @@ function renderFrameToCanvas(params: {
     ctx,
     spec,
     theme,
+    mapLayer,
     scene,
     mapCanvas,
     scenePaths,
@@ -652,6 +719,7 @@ function renderFrameToCanvas(params: {
     totalTrips,
     dateRangeLabel,
   } = params;
+  const pal = getCalloutPalette(theme, mapLayer);
   const W = spec.width;
   const H = spec.height;
   const scale = Math.min(W, H) / 1080;
@@ -840,8 +908,8 @@ function renderFrameToCanvas(params: {
     ctx.restore();
   }
 
-  // Draw highlighted pop-out visited stop badges above routes & passive map labels
-  drawPlaceCallouts(ctx, callouts, W, H, theme, scale, globalT * 6);
+  // Draw highlighted pop-out visited stop badges aligned to theme + map layer palette
+  drawPlaceCallouts(ctx, callouts, W, H, theme, scale, globalT * 6, mapLayer);
 
   // Pulsing radar beacon + moving vehicle/arrow marker
   if (activePt) {
@@ -952,16 +1020,16 @@ function renderFrameToCanvas(params: {
     const ph = pFont + Math.round(12 * scale);
     const px = (W - pw) * 0.5;
     const py = barY + Math.round(16 * scale);
-    ctx.fillStyle = "rgba(7, 13, 24, 0.72)";
-    ctx.strokeStyle = "rgba(255,255,255,0.2)";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = pal.cardFill;
+    ctx.strokeStyle = pal.cardBorder;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.roundRect(px, py, pw, ph, ph * 0.5);
     ctx.fill();
     ctx.stroke();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#f1f5f9";
+    ctx.fillStyle = mapLayer === "roadmap" ? "#0f172a" : "#f1f5f9";
     ctx.fillText(clipped, W * 0.5, py + ph * 0.5 + 1);
     ctx.restore();
   }
@@ -1016,8 +1084,8 @@ function renderFrameToCanvas(params: {
       const cardX = (W - cardW) * 0.5;
       const cardY = H - Math.round(78 * scale) - cardH;
 
-      ctx.fillStyle = theme === "memories" ? "rgba(38, 26, 14, 0.80)" : "rgba(6, 12, 24, 0.78)";
-      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.fillStyle = pal.cardFill;
+      ctx.strokeStyle = pal.cardBorder;
       ctx.lineWidth = Math.max(1, 1.5 * scale);
       ctx.beginPath();
       ctx.roundRect(cardX, cardY, cardW, cardH, Math.round(16 * scale));
@@ -1034,13 +1102,13 @@ function renderFrameToCanvas(params: {
 
         ctx.textAlign = "left";
         ctx.font = `600 ${rowFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
-        ctx.fillStyle = "#f1f5f9";
+        ctx.fillStyle = mapLayer === "roadmap" ? "#0f172a" : "#f1f5f9";
         const nm = info.label.length > 34 ? `${info.label.slice(0, 33)}…` : info.label;
         ctx.fillText(nm, cardX + padX + Math.round(26 * scale), ry);
 
         ctx.textAlign = "right";
         ctx.font = `700 ${rowFont}px "JetBrains Mono", monospace`;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = mapLayer === "roadmap" ? "#0f172a" : "#ffffff";
         const kmTxt = info.km >= 100 ? `${Math.round(info.km).toLocaleString()} km` : `${info.km.toFixed(1)} km`;
         ctx.fillText(kmTxt, cardX + cardW - padX, ry);
       });
@@ -1229,6 +1297,7 @@ export async function renderClientVideoMp4(params: {
             ctx,
             spec,
             theme: config.theme,
+            mapLayer: config.map_layer,
             scene,
             mapCanvas,
             scenePaths,
