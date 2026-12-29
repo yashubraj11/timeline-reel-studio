@@ -12,6 +12,7 @@ import type {
 import { encodeAmbientTrack } from "./audioSynth";
 import { findWorkingVideoConfig, getResolutionSpec } from "./compatibility";
 import { chaikinSmooth, formatDistance, greatCircleArc, resamplePolyline } from "./geo";
+import { enrichJourneysWithPlaces, loadPlaceGazetteer } from "./placeResolver";
 import { buildSceneMapCanvas, type StitchedMapCanvas } from "./tileService";
 
 export interface RenderProgressEvent {
@@ -1264,7 +1265,10 @@ export async function renderClientVideoMp4(params: {
     framesTotal: frameCounts[idx],
   }));
 
-  const journeyMap = new Map(journeys.map((j) => [j.id, j]));
+  // Resolve real offline city/town names (e.g. Bengaluru, Panaji, Hubballi, Davangere) without any API calls
+  const places = await loadPlaceGazetteer();
+  const enrichedJourneys = enrichJourneysWithPlaces(journeys, places);
+  const journeyMap = new Map(enrichedJourneys.map((j) => [j.id, j]));
   const frameCanvas = document.createElement("canvas");
   frameCanvas.width = spec.width;
   frameCanvas.height = spec.height;
