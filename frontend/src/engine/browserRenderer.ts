@@ -500,6 +500,23 @@ interface CalloutCandidate {
   isOrigin?: boolean;
 }
 
+function isGenericAreaLabel(label: string): boolean {
+  const s = (label || "").trim().toLowerCase();
+  if (!s || s.length < 2) return true;
+  if (
+    s.includes("private area") ||
+    s.includes("masked") ||
+    s.includes("home area") ||
+    s.includes("work area") ||
+    s.includes("departure area") ||
+    s.includes("arrival area") ||
+    s.includes("sensitive area")
+  ) {
+    return true;
+  }
+  return ["home", "work", "office", "residence", "unknown", "stop", "start", "end"].includes(s);
+}
+
 function drawPlaceCallouts(
   ctx: CanvasRenderingContext2D,
   items: CalloutCandidate[],
@@ -523,10 +540,7 @@ function drawPlaceCallouts(
 
   for (const item of sorted) {
     const cleanLabel = (item.label || "").trim();
-    if (!cleanLabel || cleanLabel.length < 2) continue;
-    if (cleanLabel.toLowerCase().includes("private area") || cleanLabel.toLowerCase().includes("masked")) {
-      continue;
-    }
+    if (isGenericAreaLabel(cleanLabel)) continue;
     if (item.x < 18 || item.x > W - 18 || item.y < topSafe || item.y > botSafe) continue;
 
     const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
@@ -776,11 +790,17 @@ function renderFrameToCanvas(params: {
         activeAngle = angle;
         activeIcon = p.journey.vehicle_icon || "pin";
         activeCol = p.journey.trip_color || activeCol;
-        const fromL = (p.journey.start_label || "").trim();
-        const toL = (p.journey.end_label || "").trim();
+        const rawFrom = (p.journey.start_label || "").trim();
+        const rawTo = (p.journey.end_label || "").trim();
+        const fromL = isGenericAreaLabel(rawFrom) ? "" : rawFrom;
+        const toL = isGenericAreaLabel(rawTo) ? "" : rawTo;
         const modeL = (p.journey.mode_display || p.journey.activity_type || "").replace(/_/g, " ");
         if (fromL && toL && fromL !== toL) {
           activeLegLabel = `${fromL} → ${toL}${modeL ? ` · ${modeL}` : ""}`;
+        } else if (toL) {
+          activeLegLabel = `${toL}${modeL ? ` · ${modeL}` : ""}`;
+        } else if (fromL) {
+          activeLegLabel = `${fromL}${modeL ? ` · ${modeL}` : ""}`;
         } else if (modeL) {
           activeLegLabel = modeL;
         }
