@@ -1,4 +1,5 @@
 export const CLIENT_MUSIC_TRACKS = [
+  { id: "none", name: "None (No Music)", bpm: 0, mood: "Silent video export · No audio track", freqs: [] },
   { id: "midnight-pulse", name: "Midnight Pulse", bpm: 96, mood: "Ambient electronic · Warm bass", freqs: [110, 164.81, 220, 261.63] },
   { id: "horizon-drift", name: "Horizon Drift", bpm: 84, mood: "Atmospheric orbital · Cinematic pad", freqs: [98, 146.83, 196, 246.94] },
   { id: "soft-morning", name: "Soft Morning", bpm: 102, mood: "Light acoustic shimmer · Uplifting", freqs: [130.81, 196, 246.94, 329.63] },
@@ -12,6 +13,9 @@ export async function encodeAmbientTrack(params: {
   bitrate?: number;
   onChunk: (chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata) => void;
 }): Promise<boolean> {
+  if (!params.trackId || params.trackId === "none") {
+    return false;
+  }
   if (typeof AudioEncoder === "undefined" || typeof AudioData === "undefined") {
     return false;
   }

@@ -1083,7 +1083,10 @@ export async function renderClientVideoMp4(params: {
   const codec = encoderCfg.codec;
 
   const hasAudioSupport =
-    compatibility.audioEncoderAvailable && compatibility.supportedAudioCodecs.includes("mp4a.40.2");
+    Boolean(config.music_track) &&
+    config.music_track !== "none" &&
+    compatibility.audioEncoderAvailable &&
+    compatibility.supportedAudioCodecs.includes("mp4a.40.2");
 
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
