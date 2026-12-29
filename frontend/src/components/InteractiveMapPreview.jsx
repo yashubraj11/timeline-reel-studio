@@ -186,6 +186,10 @@ export default function InteractiveMapPreview({
         },
       });
 
+      if (map.getLayer("compliant-labels")) {
+        map.moveLayer("compliant-labels");
+      }
+
       map.addSource("pins", { type: "geojson", data: pinGeoJson });
       map.addLayer({
         id: "pins-circle",

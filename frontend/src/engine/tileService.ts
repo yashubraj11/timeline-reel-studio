@@ -35,10 +35,15 @@ export const COMPLIANT_TILE_PROVIDERS: Record<MapLayerId, TileProviderConfig> = 
     label: "Esri World Street Map",
     url: (z, x, y) =>
       `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+    overlayUrl: (z, x, y) =>
+      `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
     attribution: "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors",
     maxZoom: 18,
     rasterTiles: [
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    ],
+    overlayRasterTiles: [
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
     ],
   },
   satellite: {
@@ -62,10 +67,15 @@ export const COMPLIANT_TILE_PROVIDERS: Record<MapLayerId, TileProviderConfig> = 
     label: "Esri World Topo",
     url: (z, x, y) =>
       `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`,
+    overlayUrl: (z, x, y) =>
+      `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
     attribution: "Tiles © Esri — OpenStreetMap contributors",
     maxZoom: 17,
     rasterTiles: [
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+    ],
+    overlayRasterTiles: [
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
     ],
   },
   natural_earth: {
