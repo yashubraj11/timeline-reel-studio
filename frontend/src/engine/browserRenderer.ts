@@ -1110,9 +1110,16 @@ export async function renderClientVideoMp4(params: {
           videoEncoder.encode(vf, { keyFrame: f === 0 || framesDone % spec.fps === 0 });
           vf.close(); // Immediately free GPU/CPU frame buffer!
 
-          // Gentle backpressure so browser memory never explodes on 4K
-          if (videoEncoder.encodeQueueSize > 8) {
-            await new Promise((r) => setTimeout(r, 8));
+          // Properly drain backpressure so RAM stays tiny & flush() finishes in <1s!
+          let waitLoops = 0;
+          while (videoEncoder.encodeQueueSize > 4 && waitLoops < 400) {
+            if (signal.aborted) {
+              sceneStates[sIdx].status = "cancelled";
+              throw new DOMException("Render cancelled by user", "AbortError");
+            }
+            if (videoError) throw videoError;
+            await new Promise((r) => setTimeout(r, 10));
+            waitLoops++;
           }
 
           framesDone++;
@@ -1160,13 +1167,24 @@ export async function renderClientVideoMp4(params: {
     outgoingCanvas.width = 0;
     outgoingCanvas.height = 0;
 
-    await Promise.race([
-      videoEncoder.flush(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Video encoder timed out flushing frames. Try 1080p or 540p Preview.")), 30000)
-      ),
-    ]);
-    videoEncoder.close();
+    onProgress({
+      stage: "Finalizing video stream (flushing encoder)…",
+      currentFrame: framesDone,
+      totalFrames,
+      fpsRender: 0,
+      etaSeconds: 2,
+      percent: 97,
+      scenes: sceneStates.map((s) => ({ ...s })),
+    });
+    if (videoEncoder.state === "configured") {
+      await Promise.race([
+        videoEncoder.flush(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Video encoder timed out flushing frames. Try 1080p or 540p Preview.")), 30000)
+        ),
+      ]);
+      videoEncoder.close();
+    }
 
     let hasAudio = false;
     if (hasAudioSupport) {

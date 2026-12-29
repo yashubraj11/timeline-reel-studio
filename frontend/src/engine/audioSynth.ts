@@ -89,7 +89,14 @@ export async function encodeAmbientTrack(params: {
       encoder.encode(audioData);
       audioData.close();
 
-      if (++blockCount % 32 === 0) {
+      let aq = 0;
+      while (encoder.encodeQueueSize > 16 && aq < 100) {
+        if (encoderError) return false;
+        await new Promise((r) => setTimeout(r, 8));
+        aq++;
+      }
+
+      if (++blockCount % 24 === 0) {
         await new Promise((r) => setTimeout(r, 0));
       }
     }
