@@ -74,7 +74,7 @@ export function resolveNearestPlace(
   return bestName;
 }
 
-const GEOCODE_CACHE_KEY = "trs_geocode_cache_v1";
+const GEOCODE_CACHE_KEY = "trs_geocode_cache_v2";
 
 function readGeoCache(): Record<string, string> {
   try {
@@ -93,29 +93,18 @@ function writeGeoCache(cache: Record<string, string>): void {
   }
 }
 
-function extractBestAreaName(addr: Record<string, any> | undefined, preferLocal: boolean): string {
+function extractBestAreaName(addr: Record<string, any> | undefined): string {
   if (!addr) return "";
-  const candidates = preferLocal
-    ? [
-        addr.neighbourhood,
-        addr.suburb,
-        addr.city_district,
-        addr.town,
-        addr.village,
-        addr.municipality,
-        addr.county,
-        addr.state_district,
-        addr.city,
-      ]
-    : [
-        addr.town,
-        addr.city,
-        addr.municipality,
-        addr.county,
-        addr.state_district,
-        addr.suburb,
-        addr.village,
-      ];
+  // Always prefer main town / taluk / city / district within a 10 km area (no tiny 2 km hamlets like Debbagatta)
+  const candidates = [
+    addr.town,
+    addr.city,
+    addr.municipality,
+    addr.county,
+    addr.state_district,
+    addr.city_district,
+    addr.village,
+  ];
   for (const c of candidates) {
     if (typeof c === "string" && c.trim().length >= 2) {
       return c
@@ -129,24 +118,22 @@ function extractBestAreaName(addr: Record<string, any> | undefined, preferLocal:
 async function lookupRoundedArea(
   lat: number,
   lng: number,
-  preferLocal: boolean,
   cache: Record<string, string>
 ): Promise<string> {
-  // Round to ~1.1 km grid so exact home/street coordinates are never transmitted
-  const rLat = Math.round(lat * 100) / 100;
-  const rLng = Math.round(lng * 100) / 100;
-  const key = `${preferLocal ? "L" : "R"}:${rLat.toFixed(2)},${rLng.toFixed(2)}`;
+  // Group into ~10 km grid (0.1°) so one native area resolves consistently to its main town/taluk
+  const rLat = Math.round(lat * 10) / 10;
+  const rLng = Math.round(lng * 10) / 10;
+  const key = `T10:${rLat.toFixed(1)},${rLng.toFixed(1)}`;
   if (key in cache) return cache[key];
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3000);
   try {
-    const zoom = preferLocal ? 14 : 11;
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${rLat}&lon=${rLng}&zoom=${zoom}&addressdetails=1&accept-language=en`;
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${rLat}&lon=${rLng}&zoom=10&addressdetails=1&accept-language=en`;
     const resp = await fetch(url, { signal: ctrl.signal });
     if (!resp.ok) return "";
     const data = await resp.json();
-    const name = extractBestAreaName(data?.address, preferLocal);
+    const name = extractBestAreaName(data?.address);
     if (name) {
       cache[key] = name;
       writeGeoCache(cache);
@@ -166,19 +153,19 @@ export async function enrichJourneysWithPlaces(
 ): Promise<JourneySegment[]> {
   if (!journeys?.length) return journeys;
   const cache = options?.offlineOnly ? {} : readGeoCache();
-  let liveLookupsLeft = options?.offlineOnly ? 0 : 12;
+  let liveLookupsLeft = options?.offlineOnly ? 0 : 14;
 
-  const resolveSmart = async (lat: number, lng: number, preferLocal: boolean, fallbackLabel: string): Promise<string> => {
+  const resolveSmart = async (lat: number, lng: number, fallbackLabel: string): Promise<string> => {
     if (!isPlaceholderLabel(fallbackLabel)) return fallbackLabel;
-    // Check instant localStorage cache first
-    const rLat = Math.round(lat * 100) / 100;
-    const rLng = Math.round(lng * 100) / 100;
-    const key = `${preferLocal ? "L" : "R"}:${rLat.toFixed(2)},${rLng.toFixed(2)}`;
+    // Check ~10 km grid localStorage cache first
+    const rLat = Math.round(lat * 10) / 10;
+    const rLng = Math.round(lng * 10) / 10;
+    const key = `T10:${rLat.toFixed(1)},${rLng.toFixed(1)}`;
     if (!options?.offlineOnly && cache[key]) return cache[key];
 
     if (!options?.offlineOnly && liveLookupsLeft > 0) {
       liveLookupsLeft--;
-      const area = await lookupRoundedArea(lat, lng, preferLocal, cache);
+      const area = await lookupRoundedArea(lat, lng, cache);
       if (area) {
         await new Promise((r) => setTimeout(r, 150));
         return area;
@@ -189,9 +176,8 @@ export async function enrichJourneysWithPlaces(
 
   const out: JourneySegment[] = [];
   for (const j of journeys) {
-    const isLocalTrip = j.distance_km > 0 && j.distance_km < 35;
-    const startLabel = await resolveSmart(j.start_location.lat, j.start_location.lng, isLocalTrip, j.start_label);
-    const endLabel = await resolveSmart(j.end_location.lat, j.end_location.lng, isLocalTrip, j.end_label);
+    const startLabel = await resolveSmart(j.start_location.lat, j.start_location.lng, j.start_label);
+    const endLabel = await resolveSmart(j.end_location.lat, j.end_location.lng, j.end_label);
 
     // Populate major intermediate passing towns along longer routes (> 45 km)
     let viaPoints = j.via_points || [];
