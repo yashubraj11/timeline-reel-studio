@@ -495,13 +495,18 @@ interface CalloutCandidate {
 }
 
 function isGenericAreaLabel(label: string): boolean {
-  const s = (label || "").trim().toLowerCase();
+  const s = (label || "").trim().toLowerCase().replace(/[_-]+/g, " ");
   if (!s || s.length < 2) return true;
   if (
+    s.includes("inferred home") ||
+    s.includes("inferred work") ||
+    s.includes("inferred ") ||
     s.includes("private area") ||
     s.includes("masked") ||
     s.includes("home area") ||
+    s.includes("home address") ||
     s.includes("work area") ||
+    s.includes("work address") ||
     s.includes("departure area") ||
     s.includes("arrival area") ||
     s.includes("sensitive area")
