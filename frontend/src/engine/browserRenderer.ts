@@ -953,7 +953,7 @@ function renderFrameToCanvas(params: {
     }
   }
 
-  // Option B · Final Cinema Bar HUD (approved preview — maximum open map space, aligned to theme & map layer)
+  // Option A · Floating Glass HUD (restored from user's confirmed screenshot)
   const isLightMap = mapLayer === "roadmap";
   const accentColor = theme === "memories" || mapLayer === "terrain" ? "#fbbf24" : "#22d3ee";
   const yearMatches = Array.from(new Set(`${dateRangeLabel} ${scene.date_label || ""}`.match(/\b20\d{2}\b/g) || [])).sort();
@@ -962,54 +962,55 @@ function renderFrameToCanvas(params: {
       ? `${yearMatches[0]}–${yearMatches[yearMatches.length - 1]}`
       : yearMatches[0] || String(new Date().getFullYear());
 
-  // 1) Top highlighted heading pill with inline year badge ("My Travel Timeline  [2026]")
+  // 1) Top highlighted heading pill: "My Travel Timeline"
   const headingText = title || "My Travel Timeline";
   ctx.save();
   ctx.font = `900 ${Math.round(42 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   const htw = ctx.measureText(headingText).width;
-  ctx.font = `800 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const ytw = ctx.measureText(yearBadgeText).width;
-  const yW = ytw + Math.round(30 * scale);
-  const yH = Math.round(42 * scale);
-  const gapTitleYear = Math.round(20 * scale);
-  const hPadX = Math.round(30 * scale);
-  const hW = Math.min(W - Math.round(64 * scale), hPadX * 2 + htw + gapTitleYear + yW);
-  const hH = Math.round(78 * scale);
+  const hPadX = Math.round(34 * scale);
+  const hW = Math.min(W - Math.round(64 * scale), htw + hPadX * 2);
+  const hH = Math.round(70 * scale);
   const hX = (W - hW) * 0.5;
-  const hY = Math.round(40 * scale);
+  const hY = Math.round(38 * scale);
 
   ctx.shadowColor = pal.shadow;
-  ctx.shadowBlur = Math.round(20 * scale);
-  ctx.shadowOffsetY = Math.round(5 * scale);
+  ctx.shadowBlur = Math.round(18 * scale);
+  ctx.shadowOffsetY = Math.round(4 * scale);
   ctx.fillStyle = pal.cardFill;
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = Math.max(1.8, 2.6 * scale);
   ctx.beginPath();
-  ctx.roundRect(hX, hY, hW, hH, Math.round(26 * scale));
+  ctx.roundRect(hX, hY, hW, hH, Math.round(35 * scale));
   ctx.fill();
   ctx.stroke();
 
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.font = `900 ${Math.round(42 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = isLightMap ? "#0f172a" : "#ffffff";
-  ctx.fillText(headingText, hX + hPadX, hY + hH * 0.5 + 1);
-
-  const yX = hX + hW - hPadX - yW;
-  const yY = hY + (hH - yH) * 0.5;
-  ctx.fillStyle = accentColor;
-  ctx.beginPath();
-  ctx.roundRect(yX, yY, yW, yH, Math.round(13 * scale));
-  ctx.fill();
   ctx.textAlign = "center";
-  ctx.font = `800 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = "#061018";
-  ctx.fillText(yearBadgeText, yX + yW * 0.5, yY + yH * 0.5 + 1);
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = isLightMap ? "#0f172a" : "#ffffff";
+  ctx.fillText(headingText, W * 0.5, hY + hH * 0.5 + 1);
   ctx.restore();
 
-  // Build real "From → To" route subtitle & clean date for the bottom Cinema Bar right side
+  // 2) Bright year pill directly below heading ("2026")
+  ctx.save();
+  ctx.font = `800 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const ytw = ctx.measureText(yearBadgeText).width;
+  const yW = ytw + Math.round(36 * scale);
+  const yH = Math.round(36 * scale);
+  const yX = (W - yW) * 0.5;
+  const yY = hY + hH + Math.round(12 * scale);
+  ctx.fillStyle = accentColor;
+  ctx.beginPath();
+  ctx.roundRect(yX, yY, yW, yH, yH * 0.5);
+  ctx.fill();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#061018";
+  ctx.fillText(yearBadgeText, W * 0.5, yY + yH * 0.5 + 1);
+  ctx.restore();
+
+  // 3) Real "From → To" route subtitle + date below year pill
   const cleanDate = (scene.date_label || "").replace(/^TRIPS?\s+\d+(?:[–-]\d+)?\s*·?\s*/i, "").trim();
   const realStops: string[] = [];
   for (const sp of scenePaths) {
@@ -1020,71 +1021,100 @@ function renderFrameToCanvas(params: {
   }
   const routeSummary =
     realStops.length >= 2
-      ? realStops.length <= 2
+      ? realStops.length <= 3
         ? realStops.join(" → ")
-        : `${realStops[0]} → ${realStops[realStops.length - 1]}`
+        : `${realStops[0]} → ${realStops[1]} → ${realStops[realStops.length - 1]}`
       : realStops[0] || "";
 
-  const rightLineTop = isClosing
-    ? `${totalTrips} ${totalTrips === 1 ? "trip" : "trips"}`
-    : routeSummary || activeLegLabel || "Travel Timeline";
-  const rightLineBot = isClosing ? dateRangeLabel : cleanDate;
+  const subText = isClosing
+    ? `${totalTrips} ${totalTrips === 1 ? "trip" : "trips"}${dateRangeLabel ? ` · ${dateRangeLabel}` : ""}`
+    : routeSummary && cleanDate
+    ? `${routeSummary} · ${cleanDate}`
+    : routeSummary || cleanDate;
 
-  // 2) Bottom full-width Cinema Bar with thin integrated progress bar (zero overlap with closing card!)
+  const subY = yY + yH + Math.round(28 * scale);
+  if (subText) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const clippedSub = subText.length > 52 ? `${subText.slice(0, 51)}…` : subText;
+    if (!isLightMap) {
+      ctx.lineJoin = "round";
+      ctx.lineWidth = Math.max(3, 5 * scale);
+      ctx.strokeStyle = "rgba(4, 10, 20, 0.88)";
+      ctx.strokeText(clippedSub, W * 0.5, subY);
+      ctx.fillStyle = theme === "memories" || mapLayer === "terrain" ? "#fde68a" : "#7dd3fc";
+    } else {
+      ctx.fillStyle = "#0f172a";
+    }
+    ctx.fillText(clippedSub, W * 0.5, subY);
+    ctx.restore();
+  }
+
+  // Sleek thin progress bar below subtitle
+  const barW = Math.min(W * 0.58, 620 * scale);
+  const barX = (W - barW) * 0.5;
+  const barY = subY + Math.round(22 * scale);
+  ctx.fillStyle = isLightMap ? "rgba(15,23,42,0.18)" : "rgba(255,255,255,0.22)";
+  ctx.fillRect(barX, barY, barW, Math.max(3, 5 * scale));
+  ctx.fillStyle = activeCol;
+  ctx.fillRect(barX, barY, barW * globalT, Math.max(3, 5 * scale));
+
+  // Subtle active leg pill below progress bar
+  if (!isClosing && activeLegLabel && !routeSummary.includes(activeLegLabel)) {
+    ctx.save();
+    const pFont = Math.max(12, Math.round(18 * scale));
+    ctx.font = `600 ${pFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const clipped = activeLegLabel.length > 44 ? `${activeLegLabel.slice(0, 43)}…` : activeLegLabel;
+    const pw = ctx.measureText(clipped).width + Math.round(24 * scale);
+    const ph = pFont + Math.round(10 * scale);
+    const px = (W - pw) * 0.5;
+    const py = barY + Math.round(14 * scale);
+    ctx.fillStyle = pal.cardFill;
+    ctx.strokeStyle = pal.cardBorder;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, ph * 0.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isLightMap ? "#0f172a" : "#f1f5f9";
+    ctx.fillText(clipped, W * 0.5, py + ph * 0.5 + 1);
+    ctx.restore();
+  }
+
+  // 4) Bottom floating glass km counter pill
   const kmText = drawnKm >= 100 ? Math.round(drawnKm).toLocaleString() : drawnKm.toFixed(1);
-  const bW = Math.min(W - Math.round(56 * scale), Math.round(980 * scale));
-  const bH = Math.round(118 * scale);
-  const bX = (W - bW) * 0.5;
-  const bY = H - Math.round(54 * scale) - bH;
+  const kW = Math.min(W - Math.round(120 * scale), Math.round(460 * scale));
+  const kH = Math.round(128 * scale);
+  const kX = (W - kW) * 0.5;
+  const kY = H - Math.round(52 * scale) - kH;
 
   ctx.save();
   ctx.shadowColor = pal.shadow;
-  ctx.shadowBlur = Math.round(24 * scale);
+  ctx.shadowBlur = Math.round(22 * scale);
   ctx.shadowOffsetY = Math.round(6 * scale);
   ctx.fillStyle = pal.cardFill;
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = Math.max(1.8, 2.4 * scale);
   ctx.beginPath();
-  ctx.roundRect(bX, bY, bW, bH, Math.round(26 * scale));
+  ctx.roundRect(kX, kY, kW, kH, Math.round(32 * scale));
   ctx.fill();
   ctx.stroke();
 
-  // Integrated thin progress bar along top edge of Cinema Bar
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  const pPad = Math.round(28 * scale);
-  const pW = bW - pPad * 2;
-  const pY = bY + Math.round(14 * scale);
-  const pH = Math.max(3, Math.round(5 * scale));
-  ctx.fillStyle = isLightMap ? "rgba(15,23,42,0.16)" : "rgba(255,255,255,0.18)";
-  ctx.beginPath();
-  ctx.roundRect(bX + pPad, pY, pW, pH, pH * 0.5);
-  ctx.fill();
-  ctx.fillStyle = accentColor;
-  ctx.beginPath();
-  ctx.roundRect(bX + pPad, pY, Math.max(pH, pW * globalT), pH, pH * 0.5);
-  ctx.fill();
-
-  // Left: big bold running km counter
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
   ctx.fillStyle = isLightMap ? "#0f172a" : "#ffffff";
-  ctx.font = `900 ${Math.round(54 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillText(`${kmText} km`, bX + pPad, bY + bH * 0.5 + Math.round(10 * scale));
+  ctx.font = `900 ${Math.round(62 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText(`${kmText} km`, W * 0.5, kY + Math.round(76 * scale));
 
-  // Right: active real route/area on top, date below
-  ctx.textAlign = "right";
-  const rTopClipped = rightLineTop.length > 26 ? `${rightLineTop.slice(0, 25)}…` : rightLineTop;
-  ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillStyle = isLightMap ? "#0f172a" : accentColor;
-  ctx.fillText(rTopClipped, bX + bW - pPad, bY + bH * 0.5 - Math.round(4 * scale));
-
-  if (rightLineBot) {
-    const rBotClipped = rightLineBot.length > 28 ? `${rightLineBot.slice(0, 27)}…` : rightLineBot;
-    ctx.font = `600 ${Math.round(19 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillStyle = isLightMap ? "#475569" : "rgba(203, 213, 225, 0.88)";
-    ctx.fillText(rBotClipped, bX + bW - pPad, bY + bH * 0.5 + Math.round(24 * scale));
-  }
+  ctx.fillStyle = isLightMap ? "#475569" : "rgba(186, 200, 218, 0.90)";
+  ctx.font = `700 ${Math.round(18 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText("TOTAL DISTANCE", W * 0.5, kY + Math.round(106 * scale));
   ctx.restore();
 
   // Attribution (required by tile providers / Natural Earth)
