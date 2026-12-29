@@ -27,8 +27,7 @@ import InteractiveMapPreview from "./components/InteractiveMapPreview.jsx";
 import RenderPanel from "./components/RenderPanel.jsx";
 import VideoLibraryModal from "./components/VideoLibraryModal.jsx";
 import SplashScreen from "./components/SplashScreen.jsx";
-import CompatibilityPanel from "./components/CompatibilityPanel.jsx";
-import { CLIENT_SAMPLES, CLIENT_THEMES } from "./clientCatalog";
+import { CLIENT_THEMES } from "./clientCatalog";
 import { CLIENT_MUSIC_TRACKS } from "./engine/audioSynth";
 import { runCompatibilityTest, getResolutionSpec } from "./engine/compatibility";
 import { renderClientVideoMp4 } from "./engine/browserRenderer";
@@ -495,17 +494,11 @@ export default function App() {
       />
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 pt-6 sm:px-6">
-        <CompatibilityPanel
-          report={compatReport}
-          onRetest={executeCompatTest}
-          testing={testingCompat}
-        />
-
         {!job ? (
           <UploadDropzone
             onUploadFile={handleUploadFile}
             onLoadSample={handleLoadSample}
-            samples={CLIENT_SAMPLES}
+            samples={[]}
             loading={loadingUpload}
             error={uploadError}
             deleteSource={deleteSource}

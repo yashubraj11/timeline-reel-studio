@@ -145,6 +145,28 @@ export default function UploadDropzone({
         </div>
       )}
 
+      {/* Simple 3-step guide for first-time users */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          { step: "1", title: "Upload Timeline JSON", desc: "Export from Google Maps Timeline on your phone & drop the file above." },
+          { step: "2", title: "Pick Theme & Style", desc: "Choose Dark, Satellite, Mode Icons or Memories — trim private ends if you like." },
+          { step: "3", title: "Preview & Download", desc: "Generate a real vertical MP4 right in your browser. Zero uploads, 100% private." },
+        ].map((item) => (
+          <div
+            key={item.step}
+            className="flex items-start gap-3 rounded-2xl border border-white/[0.07] bg-panel/60 p-4 backdrop-blur"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400/25 to-violet-500/25 text-xs font-extrabold text-cyan-200 ring-1 ring-cyan-400/30">
+              {item.step}
+            </span>
+            <div>
+              <p className="text-xs font-bold text-white">{item.title}</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{item.desc}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Sample Timeline Quick Starts */}
       {samples.length > 0 && (
         <div className="rounded-2xl border border-white/[0.08] bg-panel/60 p-5 backdrop-blur">
