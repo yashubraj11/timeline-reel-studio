@@ -597,6 +597,7 @@ function drawPlaceCallouts(
   const pal = getCalloutPalette(theme, mapLayer);
   const sorted = [...items].sort((a, b) => b.priority - a.priority);
   const placedBoxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  const seenLabels = new Set<string>();
   const baseFont = Math.max(14, Math.round(23 * scale));
   const topSafe = Math.round(260 * scale);
   const botSafe = H - Math.round(70 * scale);
@@ -608,6 +609,8 @@ function drawPlaceCallouts(
     const item = sorted[i];
     const cleanLabel = (item.label || "").trim();
     if (isGenericAreaLabel(cleanLabel)) continue;
+    const labelKey = cleanLabel.toLowerCase();
+    if (seenLabels.has(labelKey)) continue;
     if (item.x < 18 || item.x > W - 18 || item.y < topSafe || item.y > botSafe) continue;
 
     const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
@@ -649,6 +652,7 @@ function drawPlaceCallouts(
     );
     if (overlaps) continue;
     placedBoxes.push(box);
+    seenLabels.add(labelKey);
 
     // Crisp vertical stem lifting the visited-stop badge ABOVE routes & passive map labels
     ctx.save();
@@ -1119,81 +1123,6 @@ function renderFrameToCanvas(params: {
   ctx.fillStyle = isLightMap ? "rgba(15,23,42,0.72)" : "rgba(226,232,240,0.78)";
   ctx.font = `500 ${Math.max(11, Math.round(14 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
   ctx.fillText(mapCanvas.attribution, Math.round(24 * scale), H - Math.round(18 * scale));
-
-  if (isClosing) {
-    // Sleek closing summary card above floating bottom km pill (real "From → To" names only)
-    const byTrip = new Map<number, { color: string; from: string; to: string; km: number }>();
-    for (const p of prevPaths) {
-      const idx = p.journey.trip_index || 1;
-      const cleanFrom = isGenericAreaLabel(p.journey.start_label) ? "" : p.journey.start_label.trim();
-      const cleanTo = isGenericAreaLabel(p.journey.end_label) ? "" : p.journey.end_label.trim();
-      const existing = byTrip.get(idx);
-      if (existing) {
-        existing.km += p.journey.distance_km;
-        if (!existing.from && cleanFrom) existing.from = cleanFrom;
-        if (cleanTo) existing.to = cleanTo;
-      } else {
-        byTrip.set(idx, {
-          color: p.journey.trip_color || "#22D3EE",
-          from: cleanFrom,
-          to: cleanTo,
-          km: p.journey.distance_km,
-        });
-      }
-    }
-    const tripRows = Array.from(byTrip.values())
-      .map((info) => {
-        const label =
-          info.from && info.to && info.from !== info.to
-            ? `${info.from} → ${info.to}`
-            : info.to || info.from || "";
-        return { ...info, label };
-      })
-      .filter((info) => info.label.length > 0)
-      .sort((a, b) => b.km - a.km)
-      .slice(0, 6);
-    if (tripRows.length > 0) {
-      ctx.save();
-      const rowFont = Math.max(12, Math.round(20 * scale));
-      const rowH = Math.round(32 * scale);
-      const padX = Math.round(22 * scale);
-      const padY = Math.round(16 * scale);
-      const cardW = Math.min(W - Math.round(64 * scale), Math.round(740 * scale));
-      const cardH = padY * 2 + tripRows.length * rowH;
-      const cardX = (W - cardW) * 0.5;
-      const cardY = kY - Math.round(18 * scale) - cardH;
-
-      ctx.fillStyle = pal.cardFill;
-      ctx.strokeStyle = pal.cardBorder;
-      ctx.lineWidth = Math.max(1, 1.5 * scale);
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, Math.round(18 * scale));
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.textBaseline = "middle";
-      tripRows.forEach((info, rIdx) => {
-        const ry = cardY + padY + rIdx * rowH + rowH * 0.5;
-        ctx.beginPath();
-        ctx.arc(cardX + padX + Math.round(7 * scale), ry, Math.max(4, 7 * scale), 0, Math.PI * 2);
-        ctx.fillStyle = info.color;
-        ctx.fill();
-
-        ctx.textAlign = "left";
-        ctx.font = `600 ${rowFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
-        ctx.fillStyle = isLightMap ? "#0f172a" : "#f1f5f9";
-        const nm = info.label.length > 34 ? `${info.label.slice(0, 33)}…` : info.label;
-        ctx.fillText(nm, cardX + padX + Math.round(26 * scale), ry);
-
-        ctx.textAlign = "right";
-        ctx.font = `700 ${rowFont}px "JetBrains Mono", monospace`;
-        ctx.fillStyle = isLightMap ? "#0f172a" : "#ffffff";
-        const kmTxt = info.km >= 100 ? `${Math.round(info.km).toLocaleString()} km` : `${info.km.toFixed(1)} km`;
-        ctx.fillText(kmTxt, cardX + cardW - padX, ry);
-      });
-      ctx.restore();
-    }
-  }
 }
 
 export async function renderClientVideoMp4(params: {
