@@ -37,6 +37,17 @@ export interface RenderedVideoResult {
   attribution: string;
 }
 
+function boundsEqual(a: { min_lat: number; max_lat: number; min_lng: number; max_lng: number } | null, b: { min_lat: number; max_lat: number; min_lng: number; max_lng: number } | null): boolean {
+  if (!a || !b) return false;
+  const eps = 1e-4;
+  return (
+    Math.abs(a.min_lat - b.min_lat) < eps &&
+    Math.abs(a.max_lat - b.max_lat) < eps &&
+    Math.abs(a.min_lng - b.min_lng) < eps &&
+    Math.abs(a.max_lng - b.max_lng) < eps
+  );
+}
+
 function easeInOutCubic(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   return c < 0.5 ? 4 * c * c * c : 1 - ((-2 * c + 2) ** 3) / 2;
@@ -608,13 +619,13 @@ function renderFrameToCanvas(params: {
   const H = spec.height;
   const scale = Math.min(W, H) / 1080;
 
-  // Gentle cinematic camera zoom without leaving canvas bounds
+  // Continuous gentle camera zoom across chapters (zero snap-back between trips!)
   const cw = mapCanvas.canvas.width;
   const ch = mapCanvas.canvas.height;
   const zoom =
     scene.scene_type === "closing"
-      ? 1.12 - 0.1 * easeInOutCubic(localT)
-      : 1.0 + 0.08 * Math.sin(localT * Math.PI * 0.85);
+      ? 1.08 - 0.08 * easeInOutCubic(localT)
+      : 1.03 + 0.04 * Math.sin(globalT * Math.PI * 2.5);
   const cropW = Math.min(cw, cw / zoom);
   const cropH = Math.min(ch, ch / zoom);
   const left = (cw - cropW) * 0.5;
@@ -990,6 +1001,12 @@ export async function renderClientVideoMp4(params: {
   };
   document.addEventListener("visibilitychange", onVis);
 
+  let activeMapCanvas: StitchedMapCanvas | null = null;
+  let activeBounds: { min_lat: number; max_lat: number; min_lng: number; max_lng: number } | null = null;
+  const outgoingCanvas = document.createElement("canvas");
+  outgoingCanvas.width = 0;
+  outgoingCanvas.height = 0;
+
   try {
     for (let sIdx = 0; sIdx < scenes.length; sIdx++) {
       if (signal.aborted) {
@@ -1001,28 +1018,37 @@ export async function renderClientVideoMp4(params: {
       sceneStates[sIdx].status = "rendering";
 
       const bounds = scene.camera_bounds || { min_lat: 12.8, max_lat: 13.2, min_lng: 77.4, max_lng: 77.8 };
-      onProgress({
-        stage: `Loading compliant tiles for scene ${sIdx + 1}/${scenes.length}: ${scene.title}…`,
-        currentFrame: framesDone,
-        totalFrames,
-        fpsRender: 0,
-        etaSeconds: null,
-        percent: Math.round((framesDone / Math.max(1, totalFrames)) * 100),
-        scenes: sceneStates.map((s) => ({ ...s })),
-      });
+      const reuseSameMap = activeMapCanvas !== null && boundsEqual(activeBounds, bounds);
+      const shouldCrossZoom = !reuseSameMap && sIdx > 0 && outgoingCanvas.width > 0;
+      const blendFrames = shouldCrossZoom ? Math.min(Math.round(spec.fps * 0.6), Math.floor(nFrames * 0.35)) : 0;
 
-      // Render ONE scene at a time and release its stitched map buffer immediately afterwards!
-      let mapCanvas: StitchedMapCanvas | null = null;
-      try {
-        mapCanvas = await buildSceneMapCanvas({
-          bounds,
-          theme: config.theme,
-          mapLayer: config.map_layer,
-          width: spec.width,
-          height: spec.height,
-          offlineOnly: config.privacy.offline_map_only,
-          signal,
+      if (!reuseSameMap) {
+        onProgress({
+          stage: `Loading compliant tiles for scene ${sIdx + 1}/${scenes.length}: ${scene.title}…`,
+          currentFrame: framesDone,
+          totalFrames,
+          fpsRender: 0,
+          etaSeconds: null,
+          percent: Math.round((framesDone / Math.max(1, totalFrames)) * 100),
+          scenes: sceneStates.map((s) => ({ ...s })),
         });
+      }
+
+      try {
+        if (!reuseSameMap) {
+          activeMapCanvas?.release();
+          activeMapCanvas = await buildSceneMapCanvas({
+            bounds,
+            theme: config.theme,
+            mapLayer: config.map_layer,
+            width: spec.width,
+            height: spec.height,
+            offlineOnly: config.privacy.offline_map_only,
+            signal,
+          });
+          activeBounds = bounds;
+        }
+        const mapCanvas = activeMapCanvas!;
         lastAttribution = mapCanvas.attribution;
 
         const scenePaths = scene.journey_ids
@@ -1030,14 +1056,14 @@ export async function renderClientVideoMp4(params: {
           .filter(Boolean)
           .map((j) => ({
             journey: j!,
-            px: preparePolyline(j!).map(([la, ln]) => mapCanvas!.project(la, ln)),
+            px: preparePolyline(j!).map(([la, ln]) => mapCanvas.project(la, ln)),
           }));
         const prevPaths = scene.previous_journey_ids
           .map((id) => journeyMap.get(id))
           .filter(Boolean)
           .map((j) => ({
             journey: j!,
-            px: preparePolyline(j!).map(([la, ln]) => mapCanvas!.project(la, ln)),
+            px: preparePolyline(j!).map(([la, ln]) => mapCanvas.project(la, ln)),
           }));
 
         for (let f = 0; f < nFrames; f++) {
@@ -1065,6 +1091,18 @@ export async function renderClientVideoMp4(params: {
             dateRangeLabel,
           });
 
+          // Smooth cross-zoom dissolve when camera bounds change (no hard split/cut!)
+          if (blendFrames > 0 && f < blendFrames && outgoingCanvas.width > 0) {
+            const bt = easeInOutCubic((f + 1) / (blendFrames + 1));
+            const outScale = 1.0 + 0.08 * bt;
+            const dw = spec.width * outScale;
+            const dh = spec.height * outScale;
+            ctx.save();
+            ctx.globalAlpha = 1 - bt;
+            ctx.drawImage(outgoingCanvas, (spec.width - dw) * 0.5, (spec.height - dh) * 0.5, dw, dh);
+            ctx.restore();
+          }
+
           const vf = new VideoFrame(frameCanvas, {
             timestamp: framesDone * frameDurationUs,
             duration: frameDurationUs,
@@ -1080,7 +1118,7 @@ export async function renderClientVideoMp4(params: {
           framesDone++;
           sceneStates[sIdx].framesDone = f + 1;
 
-          if (framesDone % 5 === 0 || f === nFrames - 1) {
+          if (framesDone % 4 === 0 || f === nFrames - 1) {
             const elapsedSec = Math.max(0.05, (performance.now() - startWall) / 1000);
             const fpsR = framesDone / elapsedSec;
             const eta = (totalFrames - framesDone) / Math.max(0.1, fpsR);
@@ -1096,6 +1134,17 @@ export async function renderClientVideoMp4(params: {
             await new Promise((r) => setTimeout(r, 0));
           }
         }
+
+        // Snapshot final frame for smooth transition only if the next scene uses different bounds
+        const nextScene = scenes[sIdx + 1];
+        if (nextScene && !boundsEqual(activeBounds, nextScene.camera_bounds)) {
+          outgoingCanvas.width = spec.width;
+          outgoingCanvas.height = spec.height;
+          outgoingCanvas.getContext("2d")!.drawImage(frameCanvas, 0, 0);
+        } else if (outgoingCanvas.width > 0) {
+          outgoingCanvas.width = 0;
+          outgoingCanvas.height = 0;
+        }
         sceneStates[sIdx].status = "completed";
       } catch (err: any) {
         if (err?.name !== "AbortError") {
@@ -1103,12 +1152,20 @@ export async function renderClientVideoMp4(params: {
           sceneStates[sIdx].error = err?.message || "Scene failed";
         }
         throw err;
-      } finally {
-        mapCanvas?.release(); // Free scene tile canvas immediately!
       }
     }
 
-    await videoEncoder.flush();
+    activeMapCanvas?.release();
+    activeMapCanvas = null;
+    outgoingCanvas.width = 0;
+    outgoingCanvas.height = 0;
+
+    await Promise.race([
+      videoEncoder.flush(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Video encoder timed out flushing frames. Try 1080p or 540p Preview.")), 30000)
+      ),
+    ]);
     videoEncoder.close();
 
     let hasAudio = false;
@@ -1155,6 +1212,9 @@ export async function renderClientVideoMp4(params: {
     };
   } finally {
     document.removeEventListener("visibilitychange", onVis);
+    activeMapCanvas?.release();
+    outgoingCanvas.width = 0;
+    outgoingCanvas.height = 0;
     frameCanvas.width = 0;
     frameCanvas.height = 0;
     if (grainCanvas) {

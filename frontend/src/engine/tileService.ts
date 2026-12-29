@@ -98,8 +98,12 @@ async function fetchTileBitmap(url: string, signal?: AbortSignal): Promise<Image
   }
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    const timeoutCtrl = new AbortController();
+    const timer = setTimeout(() => timeoutCtrl.abort(), 8000);
+    const onParentAbort = () => timeoutCtrl.abort();
+    signal?.addEventListener("abort", onParentAbort, { once: true });
     try {
-      const resp = await fetch(url, { mode: "cors", signal });
+      const resp = await fetch(url, { mode: "cors", signal: timeoutCtrl.signal });
       if (resp.ok) {
         if (cache) {
           cache.put(url, resp.clone()).catch(() => {});
@@ -108,8 +112,12 @@ async function fetchTileBitmap(url: string, signal?: AbortSignal): Promise<Image
         return await createImageBitmap(blob);
       }
     } catch (err: any) {
-      if (err?.name === "AbortError") throw err;
+      if (signal?.aborted) throw err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onParentAbort);
     }
+    if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     await new Promise((r) => setTimeout(r, 120 * (attempt + 1)));
   }
   return null;

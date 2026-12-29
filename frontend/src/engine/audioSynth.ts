@@ -31,58 +31,83 @@ export async function encodeAmbientTrack(params: {
     return false;
   }
 
+  let encoderError: Error | null = null;
   const encoder = new AudioEncoder({
-    output: (chunk, meta) => params.onChunk(chunk, meta),
-    error: () => {},
+    output: (chunk, meta) => {
+      if (!encoderError) params.onChunk(chunk, meta);
+    },
+    error: (err) => {
+      encoderError = err instanceof Error ? err : new Error(String(err));
+    },
   });
 
-  encoder.configure({
-    codec: "mp4a.40.2",
-    sampleRate,
-    numberOfChannels: channels,
-    bitrate: params.bitrate ?? 160_000,
-  });
+  try {
+    encoder.configure({
+      codec: "mp4a.40.2",
+      sampleRate,
+      numberOfChannels: channels,
+      bitrate: params.bitrate ?? 160_000,
+    });
 
-  const totalSamples = Math.floor(params.durationSeconds * sampleRate);
-  const blockSize = 4096;
-  const fadeSamples = Math.floor(Math.min(1.8, params.durationSeconds * 0.12) * sampleRate);
+    const totalSamples = Math.floor(params.durationSeconds * sampleRate);
+    const blockSize = 4096;
+    const fadeSamples = Math.floor(Math.min(1.8, params.durationSeconds * 0.12) * sampleRate);
+    let blockCount = 0;
 
-  for (let offset = 0; offset < totalSamples; offset += blockSize) {
-    const frames = Math.min(blockSize, totalSamples - offset);
-    // Planar f32: left channel then right channel
-    const buf = new Float32Array(frames * channels);
-    for (let i = 0; i < frames; i++) {
-      const idx = offset + i;
-      const t = idx / sampleRate;
-      const chordIdx = Math.floor(t / 4.0) % track.freqs.length;
-      const baseF = track.freqs[chordIdx];
-      const pad =
-        Math.sin(2 * Math.PI * baseF * t) * 0.22 +
-        Math.sin(2 * Math.PI * (baseF * 1.5) * t) * 0.12 +
-        Math.sin(2 * Math.PI * (baseF * 2.0) * t) * 0.06;
-      const pulse = 0.72 + 0.28 * Math.sin(2 * Math.PI * (track.bpm / 120) * t);
-      let env = 1.0;
-      if (idx < fadeSamples) env = idx / Math.max(1, fadeSamples);
-      else if (idx > totalSamples - fadeSamples) env = (totalSamples - idx) / Math.max(1, fadeSamples);
-      const vL = Math.max(-0.9, Math.min(0.9, pad * pulse * env * 0.42));
-      const vR = Math.max(-0.9, Math.min(0.9, (pad * 0.96 + Math.sin(2 * Math.PI * (baseF * 1.25) * t) * 0.04) * pulse * env * 0.42));
-      buf[i] = vL;
-      buf[frames + i] = vR;
+    for (let offset = 0; offset < totalSamples; offset += blockSize) {
+      if (encoderError) return false;
+      const frames = Math.min(blockSize, totalSamples - offset);
+      // Planar f32: left channel then right channel
+      const buf = new Float32Array(frames * channels);
+      for (let i = 0; i < frames; i++) {
+        const idx = offset + i;
+        const t = idx / sampleRate;
+        const chordIdx = Math.floor(t / 4.0) % track.freqs.length;
+        const baseF = track.freqs[chordIdx];
+        const pad =
+          Math.sin(2 * Math.PI * baseF * t) * 0.22 +
+          Math.sin(2 * Math.PI * (baseF * 1.5) * t) * 0.12 +
+          Math.sin(2 * Math.PI * (baseF * 2.0) * t) * 0.06;
+        const pulse = 0.72 + 0.28 * Math.sin(2 * Math.PI * (track.bpm / 120) * t);
+        let env = 1.0;
+        if (idx < fadeSamples) env = idx / Math.max(1, fadeSamples);
+        else if (idx > totalSamples - fadeSamples) env = (totalSamples - idx) / Math.max(1, fadeSamples);
+        const vL = Math.max(-0.9, Math.min(0.9, pad * pulse * env * 0.42));
+        const vR = Math.max(-0.9, Math.min(0.9, (pad * 0.96 + Math.sin(2 * Math.PI * (baseF * 1.25) * t) * 0.04) * pulse * env * 0.42));
+        buf[i] = vL;
+        buf[frames + i] = vR;
+      }
+
+      const audioData = new AudioData({
+        format: "f32-planar",
+        sampleRate,
+        numberOfFrames: frames,
+        numberOfChannels: channels,
+        timestamp: Math.round((offset / sampleRate) * 1_000_000),
+        data: buf,
+      });
+      encoder.encode(audioData);
+      audioData.close();
+
+      if (++blockCount % 32 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
     }
 
-    const audioData = new AudioData({
-      format: "f32-planar",
-      sampleRate,
-      numberOfFrames: frames,
-      numberOfChannels: channels,
-      timestamp: Math.round((offset / sampleRate) * 1_000_000),
-      data: buf,
-    });
-    encoder.encode(audioData);
-    audioData.close();
+    await Promise.race([
+      encoder.flush(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("AudioEncoder flush timeout")), 12000)
+      ),
+    ]);
+    return !encoderError;
+  } catch {
+    return false;
+  } finally {
+    try {
+      if (encoder.state !== "closed") encoder.close();
+    } catch {
+      // ignore
+    }
   }
-
-  await encoder.flush();
-  encoder.close();
-  return true;
 }
