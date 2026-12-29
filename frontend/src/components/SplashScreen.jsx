@@ -5,8 +5,8 @@ export default function SplashScreen({ onDone }) {
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
-    const fadeTimer = setTimeout(() => setClosing(true), 1650);
-    const doneTimer = setTimeout(() => onDone && onDone(), 2150);
+    const fadeTimer = setTimeout(() => setClosing(true), 1050);
+    const doneTimer = setTimeout(() => onDone && onDone(), 1450);
     return () => {
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
@@ -16,7 +16,7 @@ export default function SplashScreen({ onDone }) {
   const dismissNow = () => {
     if (closing) return;
     setClosing(true);
-    setTimeout(() => onDone && onDone(), 350);
+    setTimeout(() => onDone && onDone(), 280);
   };
 
   return (
@@ -24,8 +24,8 @@ export default function SplashScreen({ onDone }) {
       onClick={dismissNow}
       role="dialog"
       aria-label="Timeline Reel Studio Welcome"
-      className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-obsidian px-6 transition-all duration-700 ease-in ${
-        closing ? "pointer-events-none scale-[2.2] opacity-0 blur-sm" : "scale-100 opacity-100"
+      className={`fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-obsidian px-6 will-change-[transform,opacity] transition-[transform,opacity] duration-500 ease-out ${
+        closing ? "pointer-events-none scale-110 opacity-0" : "scale-100 opacity-100"
       }`}
     >
       {/* Ambient cinematic glow */}

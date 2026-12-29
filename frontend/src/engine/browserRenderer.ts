@@ -10,7 +10,7 @@ import type {
   VideoTheme,
 } from "../types/timeline";
 import { encodeAmbientTrack } from "./audioSynth";
-import { getResolutionSpec } from "./compatibility";
+import { findWorkingVideoConfig, getResolutionSpec } from "./compatibility";
 import { chaikinSmooth, formatDistance, greatCircleArc, resamplePolyline } from "./geo";
 import { buildSceneMapCanvas, type StitchedMapCanvas } from "./tileService";
 
@@ -907,19 +907,22 @@ export async function renderClientVideoMp4(params: {
   }
 
   let spec = getResolutionSpec(config.resolution_id, config.orientation);
-  // Safety downgrade if 4K wasn't actually supported
-  if (
-    spec.id === "uhd_4k" &&
-    ((config.orientation === "portrait" && !compatibility.canAttempt4kPortrait) ||
-      (config.orientation === "landscape" && !compatibility.canAttempt4kLandscape))
-  ) {
+  // Negotiate exact working HW/SW codec config for target resolution; safely downgrade if unsupported
+  let encoderCfg = await findWorkingVideoConfig(spec.width, spec.height, spec.videoBitrate, spec.fps);
+  if (!encoderCfg && spec.id === "uhd_4k") {
     spec = getResolutionSpec("hd_1080p", config.orientation);
+    encoderCfg = await findWorkingVideoConfig(spec.width, spec.height, spec.videoBitrate, spec.fps);
   }
-
-  const codec =
-    compatibility.supportedVideoCodecs.find((c) => c === "avc1.640033") ||
-    compatibility.supportedVideoCodecs[0] ||
-    "avc1.4d002a";
+  if (!encoderCfg && spec.id === "hd_1080p") {
+    spec = getResolutionSpec("preview_540p", config.orientation);
+    encoderCfg = await findWorkingVideoConfig(spec.width, spec.height, spec.videoBitrate, spec.fps);
+  }
+  if (!encoderCfg) {
+    throw new Error(
+      "Could not initialize an H.264 WebCodecs VideoEncoder on this browser/device. Try Chrome or Edge on desktop with hardware acceleration enabled."
+    );
+  }
+  const codec = encoderCfg.codec;
 
   const hasAudioSupport =
     compatibility.audioEncoderAvailable && compatibility.supportedAudioCodecs.includes("mp4a.40.2");
@@ -940,13 +943,7 @@ export async function renderClientVideoMp4(params: {
     },
   });
 
-  videoEncoder.configure({
-    codec,
-    width: spec.width,
-    height: spec.height,
-    bitrate: spec.videoBitrate,
-    framerate: spec.fps,
-  });
+  videoEncoder.configure(encoderCfg);
 
   const scenes = storyboard.scenes;
   const frameCounts = scenes.map((s) => Math.max(1, Math.round(s.duration_seconds * spec.fps)));
@@ -965,8 +962,8 @@ export async function renderClientVideoMp4(params: {
   frameCanvas.width = spec.width;
   frameCanvas.height = spec.height;
   const ctx = frameCanvas.getContext("2d", { alpha: false })!;
-  const grainCanvas = createGrainCanvas();
-  const grainPattern = ctx.createPattern(grainCanvas, "repeat");
+  const grainCanvas = config.film_grain ? createGrainCanvas() : null;
+  const grainPattern = grainCanvas ? ctx.createPattern(grainCanvas, "repeat") : null;
   const totalTrips = journeys.length;
   const dateRangeLabel =
     storyboard.subtitle ||
@@ -1160,8 +1157,10 @@ export async function renderClientVideoMp4(params: {
     document.removeEventListener("visibilitychange", onVis);
     frameCanvas.width = 0;
     frameCanvas.height = 0;
-    grainCanvas.width = 0;
-    grainCanvas.height = 0;
+    if (grainCanvas) {
+      grainCanvas.width = 0;
+      grainCanvas.height = 0;
+    }
     try {
       if (videoEncoder.state !== "closed") videoEncoder.close();
     } catch {

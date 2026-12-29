@@ -137,12 +137,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    executeCompatTest();
     refreshVideos();
+    const compatTimer = setTimeout(() => {
+      executeCompatTest();
+    }, 500);
     workerRef.current = new Worker(new URL("./workers/timelineWorker.ts", import.meta.url), {
       type: "module",
     });
     return () => {
+      clearTimeout(compatTimer);
       workerRef.current?.terminate();
       abortRef.current?.abort();
       blobUrlsRef.current.forEach(revokeUrl);

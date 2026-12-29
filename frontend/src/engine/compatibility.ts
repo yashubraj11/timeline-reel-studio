@@ -50,47 +50,75 @@ function detectBrowser(): string {
 function runCanvasBenchmark(): number {
   const t0 = performance.now();
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d");
   if (ctx) {
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = `rgba(34,211,238,${0.15 + i * 0.08})`;
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = `rgba(34,211,238,${0.15 + i * 0.1})`;
       ctx.beginPath();
-      ctx.arc(256, 256, 40 + i * 28, 0, Math.PI * 2);
+      ctx.arc(128, 128, 24 + i * 18, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 4;
-      ctx.stroke();
     }
-    ctx.getImageData(0, 0, 64, 64);
   }
   c.width = 0;
   c.height = 0;
   return Math.round((performance.now() - t0) * 10) / 10;
 }
 
-const H264_CANDIDATES = [
-  "avc1.640033", // High Profile Level 5.1 (4K)
-  "avc1.64002a", // High Profile Level 4.2 (1080p60 / high)
+const H264_1080_CANDIDATES = [
+  "avc1.64002a", // High Profile Level 4.2 (1080p)
+  "avc1.640028", // High Profile Level 4.0 (1080p)
   "avc1.4d002a", // Main Profile Level 4.2
-  "avc1.42E01F", // Baseline Level 3.1
+  "avc1.4d0028", // Main Profile Level 4.0
+  "avc1.420028", // Baseline Level 4.0
+  "avc1.42E01F", // Constrained Baseline Level 3.1
 ];
 
-async function probeVideo(codec: string, width: number, height: number, bitrate: number): Promise<boolean> {
-  if (typeof VideoEncoder === "undefined") return false;
-  try {
-    const res = await VideoEncoder.isConfigSupported({
-      codec,
-      width,
-      height,
-      bitrate,
-      framerate: 30,
-    });
-    return Boolean(res.supported);
-  } catch {
-    return false;
+const H264_4K_CANDIDATES = [
+  "avc1.640033", // High Profile Level 5.1 (4K)
+  "avc1.640034", // High Profile Level 5.2 (4K)
+  "avc1.4d0033", // Main Profile Level 5.1 (4K)
+  "avc1.4d0032", // Main Profile Level 5.0 (4K)
+  "avc1.64002a", // Some hardware encoders allow 4K under 4.2
+];
+
+const HW_PREFS: HardwareAcceleration[] = ["no-preference", "prefer-software"];
+
+export async function findWorkingVideoConfig(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number,
+  preferredCodecs?: string[]
+): Promise<VideoEncoderConfig | null> {
+  if (typeof VideoEncoder === "undefined") return null;
+  const is4k = Math.max(width, height) >= 3000;
+  const list = preferredCodecs?.length
+    ? preferredCodecs
+    : is4k
+    ? H264_4K_CANDIDATES
+    : H264_1080_CANDIDATES;
+
+  for (const hw of HW_PREFS) {
+    for (const codec of list) {
+      try {
+        const cfg: VideoEncoderConfig = {
+          codec,
+          width,
+          height,
+          bitrate,
+          framerate: fps,
+          hardwareAcceleration: hw,
+        };
+        const res = await VideoEncoder.isConfigSupported(cfg);
+        if (res.supported) return res.config || cfg;
+      } catch {
+        // try next codec/acceleration
+      }
+    }
   }
+  return null;
 }
 
 export async function runCompatibilityTest(): Promise<CompatibilityReport> {
@@ -114,29 +142,32 @@ export async function runCompatibilityTest(): Promise<CompatibilityReport> {
   let maxHeight = 0;
 
   if (webCodecsAvailable) {
-    for (const codec of H264_CANDIDATES) {
-      const ok1080 = await probeVideo(codec, 1080, 1920, 6_500_000);
-      if (ok1080) {
-        supportedVideoCodecs.push(codec);
-        can1080 = true;
-        if (maxWidth < 1920) {
-          maxWidth = 1920;
-          maxHeight = 1920;
-        }
-      }
-    }
+    // Probe 1080p portrait & landscape independently with HW/SW fallback
+    const [p1080, l1080, p4k, l4k] = await Promise.all([
+      findWorkingVideoConfig(1080, 1920, 6_500_000, 30),
+      findWorkingVideoConfig(1920, 1080, 6_500_000, 30),
+      findWorkingVideoConfig(2160, 3840, 18_000_000, 30),
+      findWorkingVideoConfig(3840, 2160, 18_000_000, 30),
+    ]);
 
-    for (const codec of supportedVideoCodecs) {
-      if (!can4kPortrait && (await probeVideo(codec, 2160, 3840, 18_000_000))) {
-        can4kPortrait = true;
-        maxWidth = Math.max(maxWidth, 2160);
-        maxHeight = Math.max(maxHeight, 3840);
-      }
-      if (!can4kLandscape && (await probeVideo(codec, 3840, 2160, 18_000_000))) {
-        can4kLandscape = true;
-        maxWidth = Math.max(maxWidth, 3840);
-        maxHeight = Math.max(maxHeight, 2160);
-      }
+    if (p1080 || l1080) {
+      can1080 = true;
+      maxWidth = 1920;
+      maxHeight = 1920;
+      if (p1080?.codec && !supportedVideoCodecs.includes(p1080.codec)) supportedVideoCodecs.push(p1080.codec);
+      if (l1080?.codec && !supportedVideoCodecs.includes(l1080.codec)) supportedVideoCodecs.push(l1080.codec);
+    }
+    if (p4k) {
+      can4kPortrait = true;
+      maxWidth = Math.max(maxWidth, 2160);
+      maxHeight = Math.max(maxHeight, 3840);
+      if (p4k.codec && !supportedVideoCodecs.includes(p4k.codec)) supportedVideoCodecs.unshift(p4k.codec);
+    }
+    if (l4k) {
+      can4kLandscape = true;
+      maxWidth = Math.max(maxWidth, 3840);
+      maxHeight = Math.max(maxHeight, 2160);
+      if (l4k.codec && !supportedVideoCodecs.includes(l4k.codec)) supportedVideoCodecs.unshift(l4k.codec);
     }
   } else {
     warnings.push("WebCodecs VideoEncoder is not available in this browser.");
@@ -177,12 +208,13 @@ export async function runCompatibilityTest(): Promise<CompatibilityReport> {
   let fallbackReason: string | null = null;
   if (!webCodecsAvailable) {
     fallbackReason = "Use Chrome, Edge, or Safari 16.4+ for hardware-accelerated H.264 MP4 export in the browser.";
+  } else if (!can1080) {
+    fallbackReason = "This browser could not initialize 1080p H.264 WebCodecs encoding; 540p Preview fallback is active.";
   } else if (!can4kPortrait && !can4kLandscape) {
     fallbackReason = "This device does not advertise 4K H.264 WebCodecs encoding; 1080p fallback is active.";
   }
 
-  const recommendedResolution: ExportResolutionId =
-    can1080 && !isMobile ? "hd_1080p" : can1080 ? "hd_1080p" : "preview_540p";
+  const recommendedResolution: ExportResolutionId = can1080 ? "hd_1080p" : "preview_540p";
 
   return {
     checkedAt: new Date().toISOString(),
