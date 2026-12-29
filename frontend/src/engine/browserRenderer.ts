@@ -831,7 +831,18 @@ function renderFrameToCanvas(params: {
     });
   }
 
-  // Draw clean, non-overlapping place callouts above routes
+  // Composite crisp map city/district/state labels ON TOP of all route lines so places like Bengaluru NEVER disappear!
+  if (mapCanvas.labelCanvas && mapCanvas.labelCanvas.width > 0) {
+    ctx.save();
+    if (theme === "minimal" || theme === "satellite") {
+      ctx.shadowColor = "rgba(0, 0, 0, 0.92)";
+      ctx.shadowBlur = Math.max(3, 6 * scale);
+    }
+    ctx.drawImage(mapCanvas.labelCanvas, left, top, cropW, cropH, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Draw clean, non-overlapping place callouts above routes & labels
   drawPlaceCallouts(ctx, callouts, W, H, theme, scale);
 
   // Pulsing radar beacon + moving vehicle/arrow marker

@@ -151,6 +151,7 @@ async function runWithRateLimit<T>(
 
 export interface StitchedMapCanvas {
   canvas: HTMLCanvasElement;
+  labelCanvas?: HTMLCanvasElement | null;
   zoom: number;
   originWorldX: number;
   originWorldY: number;
@@ -452,7 +453,18 @@ export async function buildSceneMapCanvas(params: {
   rctx.fillStyle = "#0b1220";
   rctx.fillRect(0, 0, rawCanvas.width, rawCanvas.height);
 
+  // Separate transparent label layer so city/state names (e.g. Bengaluru) stay ABOVE route lines!
+  let rawLabelCanvas: HTMLCanvasElement | null = null;
+  let lctx: CanvasRenderingContext2D | null = null;
+  if (provider.overlayUrl) {
+    rawLabelCanvas = document.createElement("canvas");
+    rawLabelCanvas.width = rawCanvas.width;
+    rawLabelCanvas.height = rawCanvas.height;
+    lctx = rawLabelCanvas.getContext("2d");
+  }
+
   let fetched = 0;
+  let labelsFetched = 0;
   await runWithRateLimit(
     tileCoords,
     4,
@@ -464,11 +476,12 @@ export async function buildSceneMapCanvas(params: {
         bmp.close();
         fetched++;
       }
-      if (provider.overlayUrl) {
+      if (provider.overlayUrl && lctx) {
         const lbl = await fetchTileBitmap(provider.overlayUrl(zoom, wrappedX, ty), signal);
         if (lbl) {
-          rctx.drawImage(lbl, Math.round(tx * TILE_SIZE - g.originX), Math.round(ty * TILE_SIZE - g.originY), TILE_SIZE, TILE_SIZE);
+          lctx.drawImage(lbl, Math.round(tx * TILE_SIZE - g.originX), Math.round(ty * TILE_SIZE - g.originY), TILE_SIZE, TILE_SIZE);
           lbl.close();
+          labelsFetched++;
         }
       }
     },
@@ -479,6 +492,10 @@ export async function buildSceneMapCanvas(params: {
   if (!usedReal) {
     rawCanvas.width = 0;
     rawCanvas.height = 0;
+    if (rawLabelCanvas) {
+      rawLabelCanvas.width = 0;
+      rawLabelCanvas.height = 0;
+    }
     drawProceduralMap(ctx, padW, padH, theme, bounds);
     return {
       canvas,
@@ -509,10 +526,26 @@ export async function buildSceneMapCanvas(params: {
   rawCanvas.width = 0;
   rawCanvas.height = 0;
 
+  let labelCanvas: HTMLCanvasElement | null = null;
+  if (rawLabelCanvas && labelsFetched > 0) {
+    labelCanvas = document.createElement("canvas");
+    labelCanvas.width = padW;
+    labelCanvas.height = padH;
+    const flctx = labelCanvas.getContext("2d")!;
+    flctx.imageSmoothingEnabled = true;
+    flctx.imageSmoothingQuality = "high";
+    flctx.drawImage(rawLabelCanvas, 0, 0, padW, padH);
+  }
+  if (rawLabelCanvas) {
+    rawLabelCanvas.width = 0;
+    rawLabelCanvas.height = 0;
+  }
+
   const scaleX = padW / Math.max(1, g.cropW);
   const scaleY = padH / Math.max(1, g.cropH);
   return {
     canvas,
+    labelCanvas,
     zoom,
     originWorldX: g.originX,
     originWorldY: g.originY,
@@ -528,6 +561,10 @@ export async function buildSceneMapCanvas(params: {
     release() {
       canvas.width = 0;
       canvas.height = 0;
+      if (labelCanvas) {
+        labelCanvas.width = 0;
+        labelCanvas.height = 0;
+      }
     },
   };
 }
