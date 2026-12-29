@@ -73,7 +73,7 @@ export default function App() {
   const [theme, setTheme] = useState("dark_map");
   const [duration, setDuration] = useState(30);
   const [orientation, setOrientation] = useState("portrait");
-  const [musicTrack, setMusicTrack] = useState("midnight-pulse");
+  const [musicTrack, setMusicTrack] = useState("none");
   const [title, setTitle] = useState("My Travel Timeline");
   const [dateStart, setDateStart] = useState("");
   const [dateEnd, setDateEnd] = useState("");
