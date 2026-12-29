@@ -1103,7 +1103,7 @@ export async function renderClientVideoMp4(params: {
           totalFrames,
           fpsRender: 0,
           etaSeconds: null,
-          percent: Math.round((framesDone / Math.max(1, totalFrames)) * 100),
+          percent: Math.round((framesDone / Math.max(1, totalFrames)) * 96),
           scenes: sceneStates.map((s) => ({ ...s })),
         });
       }

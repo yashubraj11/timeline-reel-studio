@@ -859,11 +859,12 @@ export default function App() {
                     scenesProgress={scenesProgress}
                     mapSummaryLabel={
                       {
-                        satellite: "Esri World Imagery + CARTO Labels",
-                        roadmap: "CARTO Voyager",
+                        satellite: "Esri World Imagery + Labels",
+                        roadmap: "Esri World Street Map",
                         terrain: "Esri World Topo",
-                        dark: "CARTO Dark Matter",
-                      }[mapLayer] || "Open Map Tiles"
+                        dark: "Esri Dark Gray Canvas",
+                        natural_earth: "Natural Earth (Offline)",
+                      }[mapLayer] || "Esri / Natural Earth"
                     }
                   />
 

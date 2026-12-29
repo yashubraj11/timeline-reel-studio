@@ -8,7 +8,7 @@ export const CLIENT_THEMES: Array<{
   {
     id: "dark_map",
     label: "Cinematic Dark Map",
-    description: "CARTO Dark Matter map with glowing neon routes, mode styling & directional arrow.",
+    description: "Esri Dark Gray map with crisp labels, vibrant per-trip routes, flowing arrows & bullseye dot.",
   },
   {
     id: "satellite",
