@@ -539,26 +539,22 @@ function drawPlaceCallouts(
 
     const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
 
-    // Always draw crisp small white/colored city dot
-    const dotR = Math.max(3, (item.isOrigin ? 5.5 : 4.2) * scale);
+    // Location pin dot
     ctx.beginPath();
-    ctx.arc(item.x, item.y, dotR, 0, Math.PI * 2);
-    ctx.fillStyle = item.isOrigin ? item.color : "#f8fafc";
+    ctx.arc(item.x, item.y, Math.max(3.5, (item.isOrigin ? 7.5 : 5.5) * scale), 0, Math.PI * 2);
+    ctx.fillStyle = item.isOrigin ? "#f43f5e" : "#ffffff";
     ctx.fill();
-    ctx.lineWidth = Math.max(1, 1.6 * scale);
-    ctx.strokeStyle = "rgba(5, 10, 18, 0.85)";
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    ctx.strokeStyle = item.isOrigin ? "#ffffff" : item.color;
     ctx.stroke();
 
     const tw = ctx.measureText(shortLabel).width;
-    const lx = item.x + Math.round(10 * scale);
-    const ly = item.y;
-    const box = {
-      x1: lx - 4,
-      y1: ly - fontSize * 0.65,
-      x2: lx + tw + 6,
-      y2: ly + fontSize * 0.65,
-    };
-    if (box.x2 > W - 14 || box.y1 < topSafe - 16 || box.y2 > botSafe) continue;
+    const bw = tw + padX * 2;
+    const bh = fontSize + padY * 2;
+    const lx = Math.max(12, Math.min(W - bw - 12, item.x - bw * 0.5));
+    const ly = item.y - bh - Math.round(12 * scale);
+    const box = { x1: lx - 4, y1: ly - 4, x2: lx + bw + 4, y2: ly + bh + 4 };
+    if (box.y1 < topSafe - 16) continue;
 
     const overlaps = placedBoxes.some(
       (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
@@ -566,14 +562,33 @@ function drawPlaceCallouts(
     if (overlaps) continue;
     placedBoxes.push(box);
 
-    // Clean outlined text directly on the map (no bulky boxes or stems)
-    ctx.textAlign = "left";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = Math.max(3, 5 * scale);
-    ctx.strokeStyle = theme === "memories" ? "rgba(250, 244, 230, 0.9)" : "rgba(7, 14, 22, 0.92)";
-    ctx.strokeText(shortLabel, lx, ly + 1);
-    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#f1f5f9";
-    ctx.fillText(shortLabel, lx, ly + 1);
+    // Subtle stem for Dark/Satellite
+    if (theme === "dark_map" || theme === "satellite") {
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y - 6 * scale);
+      ctx.lineTo(item.x, ly + bh);
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      ctx.stroke();
+    }
+
+    // Pill background matching theme
+    ctx.fillStyle =
+      theme === "memories"
+        ? "rgba(252, 246, 232, 0.92)"
+        : theme === "dark_map"
+        ? "rgba(7, 16, 28, 0.84)"
+        : "rgba(9, 14, 24, 0.78)";
+    ctx.strokeStyle = theme === "memories" ? "rgba(120, 80, 40, 0.45)" : "rgba(255,255,255,0.28)";
+    ctx.lineWidth = Math.max(1, 1.2 * scale);
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, bw, bh, Math.round(8 * scale));
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#f8fafc";
+    ctx.fillText(shortLabel, lx + bw * 0.5, ly + bh * 0.5 + 1);
   }
   ctx.restore();
 }
@@ -806,93 +821,95 @@ function renderFrameToCanvas(params: {
     if (theme === "minimal") {
       drawVehicleIcon(ctx, activePt[0], activePt[1], activeAngle, markerSize * 1.18, activeIcon, activeCol);
     } else {
-      // Signature concentric bullseye dot marker (matches whatsapp_map_video.mp4)
       ctx.save();
-      const outerR = Math.max(11, 17 * scale);
-      ctx.beginPath();
-      ctx.arc(activePt[0], activePt[1], outerR, 0, Math.PI * 2);
+      ctx.translate(activePt[0], activePt[1]);
+      ctx.rotate(activeAngle);
+      ctx.shadowColor = activeCol;
+      ctx.shadowBlur = Math.max(8, 18 * scale);
+      const u = markerSize * 0.52;
       ctx.fillStyle = activeCol;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1.8, 2.5 * scale);
+      ctx.beginPath();
+      ctx.moveTo(u, 0);
+      ctx.lineTo(-u * 0.65, -u * 0.56);
+      ctx.lineTo(-u * 0.28, 0);
+      ctx.lineTo(-u * 0.65, u * 0.56);
+      ctx.closePath();
       ctx.fill();
-      ctx.lineWidth = Math.max(2, 2.5 * scale);
-      ctx.strokeStyle = "rgba(6, 12, 22, 0.65)";
       ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(activePt[0], activePt[1], outerR * 0.62, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(activePt[0], activePt[1], outerR * 0.30, 0, Math.PI * 2);
-      ctx.fillStyle = activeCol;
-      ctx.fill();
       ctx.restore();
     }
   }
 
-  // Top-center bold uppercase title (matches whatsapp_map_video.mp4)
+  // Original top-center HUD with crisp readable shadows
   ctx.save();
   ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  const upperTitle = (title || "MY TRAVEL REEL").toUpperCase();
-  ctx.font = `900 ${Math.round(52 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.lineJoin = "round";
-  ctx.lineWidth = Math.max(4, 9 * scale);
-  ctx.strokeStyle = "rgba(4, 10, 18, 0.9)";
-  ctx.strokeText(upperTitle, W * 0.5, Math.round(92 * scale));
+  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.shadowBlur = Math.round(14 * scale);
+  ctx.shadowOffsetY = Math.round(3 * scale);
+
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.font = `600 ${Math.round(30 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText(title || "Timeline Reel Studio", W * 0.5, Math.round(78 * scale));
+
   ctx.fillStyle = "#ffffff";
-  ctx.fillText(upperTitle, W * 0.5, Math.round(92 * scale));
+  ctx.font = `800 ${Math.round(92 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const kmText = drawnKm >= 100 ? Math.round(drawnKm).toLocaleString() : drawnKm.toFixed(1);
+  ctx.fillText(`${kmText} km`, W * 0.5, Math.round(166 * scale));
+
+  const subText = isClosing
+    ? `${totalTrips} ${totalTrips === 1 ? "trip" : "trips"}${dateRangeLabel ? ` · ${dateRangeLabel}` : ""}`
+    : scene.date_label || "";
+  if (subText) {
+    ctx.fillStyle = theme === "memories" ? "rgba(253,230,138,0.96)" : "rgba(34,211,238,0.96)";
+    ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText(subText, W * 0.5, Math.round(212 * scale));
+  }
   ctx.restore();
 
-  // Top sleek dark rounded active trip pill: [dot] Trip Name ... Date
-  if (!isClosing) {
-    const pillW = Math.min(W - Math.round(80 * scale), Math.round(900 * scale));
-    const pillH = Math.round(78 * scale);
-    const pillX = (W - pillW) * 0.5;
-    const pillY = Math.round(122 * scale);
-    const displayLeg = (activeLegLabel || scene.subtitle || scene.title || "").trim();
-    const displayDate = (scene.date_label || "").replace(/^TRIP\s+\d+(?:–\d+)?\s*·\s*/i, "").trim();
+  // Progress bar across top HUD
+  const barW = Math.min(W * 0.62, 680 * scale);
+  const barX = (W - barW) * 0.5;
+  const barY = Math.round(234 * scale);
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(barX, barY, barW, Math.max(3, 5 * scale));
+  ctx.fillStyle = activeCol;
+  ctx.fillRect(barX, barY, barW * globalT, Math.max(3, 5 * scale));
 
+  // Subtle active leg pill below progress bar
+  if (!isClosing && activeLegLabel) {
     ctx.save();
-    ctx.fillStyle = "rgba(10, 18, 28, 0.88)";
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-    ctx.lineWidth = Math.max(1, 1.5 * scale);
+    const pFont = Math.max(12, Math.round(19 * scale));
+    ctx.font = `600 ${pFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const clipped = activeLegLabel.length > 46 ? `${activeLegLabel.slice(0, 45)}…` : activeLegLabel;
+    const pw = ctx.measureText(clipped).width + Math.round(24 * scale);
+    const ph = pFont + Math.round(12 * scale);
+    const px = (W - pw) * 0.5;
+    const py = barY + Math.round(16 * scale);
+    ctx.fillStyle = "rgba(7, 13, 24, 0.72)";
+    ctx.strokeStyle = "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, Math.round(22 * scale));
+    ctx.roundRect(px, py, pw, ph, ph * 0.5);
     ctx.fill();
     ctx.stroke();
-
-    // Trip color dot
-    const dotY = pillY + pillH * 0.5;
-    ctx.beginPath();
-    ctx.arc(pillX + Math.round(34 * scale), dotY, Math.max(7, 11 * scale), 0, Math.PI * 2);
-    ctx.fillStyle = activeCol;
-    ctx.fill();
-
+    ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.font = `700 ${Math.round(28 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillStyle = "#ffffff";
-    const clippedLeg = displayLeg.length > 28 ? `${displayLeg.slice(0, 27)}…` : displayLeg;
-    ctx.fillText(clippedLeg || "Active Trip", pillX + Math.round(62 * scale), dotY + 1);
-
-    if (displayDate) {
-      ctx.textAlign = "right";
-      ctx.font = `600 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ctx.fillStyle = "rgba(203, 213, 225, 0.86)";
-      ctx.fillText(displayDate, pillX + pillW - Math.round(28 * scale), dotY + 1);
-    }
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillText(clipped, W * 0.5, py + ph * 0.5 + 1);
     ctx.restore();
   }
 
-  // Bottom-center unified odometer card (and expands cleanly with trip rows on closing frame!)
-  const kmText = Math.round(drawnKm).toLocaleString();
-  const cardW = Math.min(W - Math.round(80 * scale), Math.round(920 * scale));
-  const cardX = (W - cardW) * 0.5;
-  const cardBottom = H - Math.round(58 * scale);
+  // Attribution (required by tile providers / Natural Earth) + creator credit on closing frame
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "rgba(226,232,240,0.78)";
+  ctx.font = `500 ${Math.max(11, Math.round(15 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.fillText(mapCanvas.attribution, Math.round(24 * scale), H - Math.round(26 * scale));
 
-  let tripRows: Array<[number, { color: string; label: string; km: number }]> = [];
   if (isClosing) {
+    // Sleek closing distance-per-trip summary card above attribution
     const byTrip = new Map<number, { color: string; label: string; km: number }>();
     for (const p of prevPaths) {
       const idx = p.journey.trip_index || 1;
@@ -913,67 +930,56 @@ function renderFrameToCanvas(params: {
         });
       }
     }
-    tripRows = Array.from(byTrip.entries()).sort((a, b) => a[0] - b[0]).slice(0, 7);
-  }
+    const tripRows = Array.from(byTrip.entries())
+      .sort((a, b) => b[1].km - a[1].km)
+      .slice(0, 6);
+    if (tripRows.length > 0) {
+      ctx.save();
+      const rowFont = Math.max(12, Math.round(20 * scale));
+      const rowH = Math.round(32 * scale);
+      const padX = Math.round(22 * scale);
+      const padY = Math.round(16 * scale);
+      const cardW = Math.min(W - Math.round(64 * scale), Math.round(680 * scale));
+      const cardH = padY * 2 + tripRows.length * rowH;
+      const cardX = (W - cardW) * 0.5;
+      const cardY = H - Math.round(78 * scale) - cardH;
 
-  const rowH = Math.round(48 * scale);
-  const rowsBlockH = tripRows.length > 0 ? tripRows.length * rowH + Math.round(34 * scale) : 0;
-  const odoBlockH = Math.round(168 * scale);
-  const cardH = rowsBlockH + odoBlockH;
-  const cardY = cardBottom - cardH;
-
-  ctx.save();
-  ctx.fillStyle = "rgba(10, 18, 28, 0.90)";
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.lineWidth = Math.max(1, 1.5 * scale);
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, Math.round(28 * scale));
-  ctx.fill();
-  ctx.stroke();
-
-  if (tripRows.length > 0) {
-    const padX = Math.round(38 * scale);
-    const padTop = Math.round(28 * scale);
-    ctx.textBaseline = "middle";
-    tripRows.forEach(([, info], rIdx) => {
-      const ry = cardY + padTop + rIdx * rowH + rowH * 0.5;
+      ctx.fillStyle = theme === "memories" ? "rgba(38, 26, 14, 0.80)" : "rgba(6, 12, 24, 0.78)";
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
       ctx.beginPath();
-      ctx.arc(cardX + padX + Math.round(10 * scale), ry, Math.max(6, 10 * scale), 0, Math.PI * 2);
-      ctx.fillStyle = info.color;
+      ctx.roundRect(cardX, cardY, cardW, cardH, Math.round(16 * scale));
       ctx.fill();
+      ctx.stroke();
 
-      ctx.textAlign = "left";
-      ctx.font = `600 ${Math.round(26 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      ctx.fillStyle = "#f1f5f9";
-      const nm = info.label.length > 26 ? `${info.label.slice(0, 25)}…` : info.label;
-      ctx.fillText(nm, cardX + padX + Math.round(36 * scale), ry + 1);
+      ctx.textBaseline = "middle";
+      tripRows.forEach(([, info], rIdx) => {
+        const ry = cardY + padY + rIdx * rowH + rowH * 0.5;
+        ctx.beginPath();
+        ctx.arc(cardX + padX + Math.round(7 * scale), ry, Math.max(4, 7 * scale), 0, Math.PI * 2);
+        ctx.fillStyle = info.color;
+        ctx.fill();
 
-      ctx.textAlign = "right";
-      ctx.font = `600 ${Math.round(26 * scale)}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = "rgba(226, 232, 240, 0.92)";
-      ctx.fillText(`${Math.round(info.km).toLocaleString()} km`, cardX + cardW - padX, ry + 1);
-    });
+        ctx.textAlign = "left";
+        ctx.font = `600 ${rowFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.fillStyle = "#f1f5f9";
+        const nm = info.label.length > 26 ? `${info.label.slice(0, 25)}…` : info.label;
+        ctx.fillText(nm, cardX + padX + Math.round(26 * scale), ry);
+
+        ctx.textAlign = "right";
+        ctx.font = `700 ${rowFont}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = "#ffffff";
+        const kmTxt = info.km >= 100 ? `${Math.round(info.km).toLocaleString()} km` : `${info.km.toFixed(1)} km`;
+        ctx.fillText(kmTxt, cardX + cardW - padX, ry);
+      });
+      ctx.restore();
+    }
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.font = `700 ${Math.max(12, Math.round(18 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.fillText("by Yashu · @yashu__b_raj", W - Math.round(24 * scale), H - Math.round(26 * scale));
   }
-
-  // Big running odometer number + uppercase label
-  ctx.textAlign = "center";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `900 ${Math.round(98 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillText(kmText, W * 0.5, cardBottom - Math.round(58 * scale));
-
-  ctx.fillStyle = "rgba(203, 213, 225, 0.85)";
-  ctx.font = `600 ${Math.round(22 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillText("KILOMETRES ON TRIPS", W * 0.5, cardBottom - Math.round(24 * scale));
-  ctx.restore();
-
-  // Subtle bottom-right attribution (required by tile providers / Natural Earth)
-  ctx.textAlign = "right";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "rgba(226,232,240,0.72)";
-  ctx.font = `500 ${Math.max(11, Math.round(16 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const attrText = isClosing ? `${mapCanvas.attribution} · by Yashu` : mapCanvas.attribution;
-  ctx.fillText(attrText, W - Math.round(24 * scale), H - Math.round(18 * scale));
 }
 
 export async function renderClientVideoMp4(params: {
