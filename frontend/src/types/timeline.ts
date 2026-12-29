@@ -1,6 +1,6 @@
 export type VideoTheme = "dark_map" | "satellite" | "minimal" | "memories";
 
-export type MapLayerId = "dark" | "satellite" | "roadmap" | "terrain";
+export type MapLayerId = "dark" | "satellite" | "roadmap" | "terrain" | "natural_earth";
 
 export type ClassificationStatus =
   | "confirmed"
@@ -155,6 +155,7 @@ export interface NormalizedTimeline {
 export interface PrivacyConfig {
   mask_home_work: boolean;
   generalize_radius_km: number;
+  trim_route_ends_km?: number;
   excluded_zones: Array<{ lat: number; lng: number; radius_km?: number; label?: string }>;
   offline_map_only: boolean;
   delete_source_after_processing: boolean;

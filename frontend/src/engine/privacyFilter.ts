@@ -10,6 +10,30 @@ function inAnyZone(lat: number, lng: number, zones: Zone[]): [boolean, string] {
   return [false, ""];
 }
 
+function trimEndsByKm<T extends { lat: number; lng: number }>(wps: T[], trimKm: number): T[] {
+  if (trimKm <= 0 || wps.length < 4) return wps;
+  let total = 0;
+  for (let i = 1; i < wps.length; i++) {
+    total += haversineKm(wps[i - 1].lat, wps[i - 1].lng, wps[i].lat, wps[i].lng);
+  }
+  if (total <= trimKm * 2.5) return wps;
+
+  let startIdx = 0;
+  let acc = 0;
+  while (startIdx < wps.length - 2 && acc < trimKm) {
+    acc += haversineKm(wps[startIdx].lat, wps[startIdx].lng, wps[startIdx + 1].lat, wps[startIdx + 1].lng);
+    startIdx++;
+  }
+  let endIdx = wps.length - 1;
+  acc = 0;
+  while (endIdx > startIdx + 1 && acc < trimKm) {
+    acc += haversineKm(wps[endIdx].lat, wps[endIdx].lng, wps[endIdx - 1].lat, wps[endIdx - 1].lng);
+    endIdx--;
+  }
+  const sliced = wps.slice(startIdx, endIdx + 1);
+  return sliced.length >= 2 ? sliced : wps;
+}
+
 function fuzzCoord(lat: number, lng: number, precision = 2): [number, number] {
   const m = 10 ** precision;
   return [Math.round(lat * m) / m, Math.round(lng * m) / m];
@@ -90,6 +114,16 @@ export function applyPrivacyFilter(
       if (kept.length >= 2) {
         if (kept.length !== wps.length) trimmedStart = true;
         wps = kept;
+      }
+    }
+
+    const trimKm = Number(privacy.trim_route_ends_km || 0);
+    if (trimKm > 0 && wps.length >= 4) {
+      const before = wps.length;
+      wps = trimEndsByKm(wps, trimKm);
+      if (wps.length < before) {
+        trimmedStart = true;
+        trimmedEnd = true;
       }
     }
 

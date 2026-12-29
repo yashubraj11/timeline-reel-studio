@@ -42,6 +42,7 @@ import {
 const DEFAULT_PRIVACY = {
   mask_home_work: true,
   generalize_radius_km: 0.8,
+  trim_route_ends_km: 0,
   excluded_zones: [],
   offline_map_only: false,
   delete_source_after_processing: true,
@@ -83,6 +84,8 @@ export default function App() {
   const [mapLayer, setMapLayer] = useState("dark");
   const [includedIds, setIncludedIds] = useState(new Set());
   const [modeFilter, setModeFilter] = useState("all");
+  const [selectedYear, setSelectedYear] = useState("all");
+  const [minTripKm, setMinTripKm] = useState(0);
   const [lastRenderLabel, setLastRenderLabel] = useState("");
   const [scenesProgress, setScenesProgress] = useState([]);
   const [previewBlobUrl, setPreviewBlobUrl] = useState(null);
@@ -231,10 +234,28 @@ export default function App() {
     }
   };
 
+  const availableYears = useMemo(() => {
+    if (!timeline?.journeys) return [];
+    const ys = new Set();
+    for (const j of timeline.journeys) {
+      const y = (j.date || j.start_time || "").slice(0, 4);
+      if (/^\d{4}$/.test(y)) ys.add(y);
+    }
+    return Array.from(ys).sort().reverse();
+  }, [timeline]);
+
   const filteredJourneys = useMemo(() => {
     if (!timeline?.journeys) return [];
-    return timeline.journeys.filter((j) => matchesModeFilter(j, modeFilter));
-  }, [timeline, modeFilter]);
+    return timeline.journeys.filter((j) => {
+      if (!matchesModeFilter(j, modeFilter)) return false;
+      if (selectedYear !== "all") {
+        const y = (j.date || j.start_time || "").slice(0, 4);
+        if (y !== selectedYear) return false;
+      }
+      if (minTripKm > 0 && j.distance_km < minTripKm) return false;
+      return true;
+    });
+  }, [timeline, modeFilter, selectedYear, minTripKm]);
 
   const selectedJourneys = useMemo(
     () => filteredJourneys.filter((j) => includedIds.has(j.id)),
@@ -642,10 +663,62 @@ export default function App() {
                 {activeTab === "journeys" && (
                   <div className="space-y-4">
                     <div className="rounded-2xl border border-panelBorder bg-panel/70 p-5">
-                      <div className="mb-3 flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-cyan-400" />
-                        <h3 className="text-sm font-bold text-white">Filter Date Range</h3>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="h-4 w-4 text-cyan-400" />
+                          <h3 className="text-sm font-bold text-white">Filter Year, Dates & Trip Distance</h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMinTripKm((v) => (v >= 40 ? 0 : 40))}
+                          className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+                            minTripKm >= 40
+                              ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                              : "border-white/10 bg-obsidian/70 text-slate-300 hover:border-cyan-400/50"
+                          }`}
+                        >
+                          {minTripKm >= 40 ? "Showing ≥ 40 km trips" : "Filter ≥ 40 km trips"}
+                        </button>
                       </div>
+
+                      {availableYears.length > 1 && (
+                        <div className="mb-3 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedYear("all");
+                              setDateStart(timeline?.stats?.date_start || "");
+                              setDateEnd(timeline?.stats?.date_end || "");
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                              selectedYear === "all"
+                                ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                                : "border-white/10 bg-obsidian/60 text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            All Years
+                          </button>
+                          {availableYears.map((y) => (
+                            <button
+                              key={y}
+                              type="button"
+                              onClick={() => {
+                                setSelectedYear(y);
+                                setDateStart(`${y}-01-01`);
+                                setDateEnd(`${y}-12-31`);
+                              }}
+                              className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                                selectedYear === y
+                                  ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                                  : "border-white/10 bg-obsidian/60 text-slate-400 hover:text-white"
+                              }`}
+                            >
+                              {y}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <input
                           type="date"
@@ -659,6 +732,22 @@ export default function App() {
                           onChange={(e) => setDateEnd(e.target.value)}
                           className="w-full rounded-xl border border-panelBorder bg-obsidian/80 px-3 py-2 text-xs text-white outline-none focus:border-cyan-400"
                         />
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-3 text-[11px]">
+                        <span className="shrink-0 text-slate-400">Min trip distance:</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="5"
+                          value={minTripKm}
+                          onChange={(e) => setMinTripKm(parseInt(e.target.value, 10))}
+                          className="w-full accent-cyan-400"
+                        />
+                        <span className="w-12 shrink-0 text-right font-mono font-bold text-cyan-300">
+                          {minTripKm} km
+                        </span>
                       </div>
                     </div>
 

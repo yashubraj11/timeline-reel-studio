@@ -44,6 +44,38 @@ export default function PrivacyPanel({ privacy, onChange }) {
           />
         </div>
 
+        <div className="rounded-xl border border-panelBorder/70 bg-obsidian/50 px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <div>
+              <span className="font-semibold text-white">Trim first & last of each route</span>
+              <p className="text-[10px] text-slate-500">Hides exact departure/arrival streets (e.g., 1 km).</p>
+            </div>
+            <span className="font-mono text-cyan-300">{(privacy.trim_route_ends_km ?? 0).toFixed(1)} km</span>
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <input
+              type="range"
+              min="0"
+              max="3.0"
+              step="0.5"
+              value={privacy.trim_route_ends_km ?? 0}
+              onChange={(e) => update("trim_route_ends_km", parseFloat(e.target.value))}
+              className="w-full accent-cyan-400"
+            />
+            <button
+              type="button"
+              onClick={() => update("trim_route_ends_km", (privacy.trim_route_ends_km ?? 0) === 1 ? 0 : 1)}
+              className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold transition ${
+                (privacy.trim_route_ends_km ?? 0) === 1
+                  ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                  : "border-white/10 bg-obsidian text-slate-300 hover:border-cyan-400/50"
+              }`}
+            >
+              1 km
+            </button>
+          </div>
+        </div>
+
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-panelBorder/70 bg-obsidian/50 px-3.5 py-2.5">
           <div className="flex items-center gap-2">
             <EyeOff className="h-3.5 w-3.5 text-slate-400" />

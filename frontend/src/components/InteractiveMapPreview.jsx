@@ -8,6 +8,7 @@ const MAP_LAYERS = [
   { id: "satellite", label: "Satellite" },
   { id: "terrain", label: "Terrain" },
   { id: "dark", label: "Dark" },
+  { id: "natural_earth", label: "Natural Earth" },
 ];
 
 const ROUTE_COLORS = {
@@ -18,6 +19,38 @@ const ROUTE_COLORS = {
 };
 
 function buildRasterStyle(layerId) {
+  if (layerId === "natural_earth") {
+    return {
+      version: 8,
+      sources: {
+        "natural-earth": {
+          type: "geojson",
+          data: "/data/natural_earth_countries.json",
+          attribution: "Map data © Natural Earth (Public Domain)",
+        },
+      },
+      layers: [
+        {
+          id: "ne-ocean",
+          type: "background",
+          paint: { "background-color": "#0b1628" },
+        },
+        {
+          id: "ne-land",
+          type: "fill",
+          source: "natural-earth",
+          paint: { "fill-color": "#1a2a42" },
+        },
+        {
+          id: "ne-borders",
+          type: "line",
+          source: "natural-earth",
+          paint: { "line-color": "rgba(120,170,220,0.45)", "line-width": 1 },
+        },
+      ],
+    };
+  }
+
   const provider =
     COMPLIANT_TILE_PROVIDERS[layerId] || COMPLIANT_TILE_PROVIDERS.dark;
 

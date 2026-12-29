@@ -46,6 +46,14 @@ function dedupePoints(
         removed++;
         continue;
       }
+      // Drop impossible GPS jumps (> 1200 km/h over > 20 km)
+      if (d > 20 && prev.timestamp && pt.timestamp) {
+        const dtH = Math.abs(durationMin(prev.timestamp, pt.timestamp)) / 60;
+        if (dtH > 0 && d / dtH > 1200) {
+          removed++;
+          continue;
+        }
+      }
     }
     cleaned.push({ lat: pt.lat, lng: pt.lng, timestamp: pt.timestamp });
   }

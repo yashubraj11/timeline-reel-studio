@@ -68,6 +68,14 @@ export const COMPLIANT_TILE_PROVIDERS: Record<MapLayerId, TileProviderConfig> = 
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
     ],
   },
+  natural_earth: {
+    id: "natural_earth",
+    label: "Natural Earth (Free Offline)",
+    url: () => "",
+    attribution: "Map data © Natural Earth (Public Domain)",
+    maxZoom: 16,
+    rasterTiles: [],
+  },
 };
 
 export function resolveProvider(theme: VideoTheme, layerOverride?: MapLayerId): TileProviderConfig {
@@ -218,6 +226,111 @@ function chooseZoom(bounds: GeoBounds, targetW: number, targetH: number, maxZoom
   return 4;
 }
 
+let _neCache: any = null;
+async function loadNaturalEarthGeoJson(): Promise<any | null> {
+  if (_neCache) return _neCache;
+  try {
+    const resp = await fetch("/data/natural_earth_countries.json");
+    if (!resp.ok) return null;
+    _neCache = await resp.json();
+    return _neCache;
+  } catch {
+    return null;
+  }
+}
+
+function drawNaturalEarthCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  theme: VideoTheme,
+  geo: any,
+  project: (lat: number, lng: number) => [number, number]
+): void {
+  // Deep ocean background matching theme
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+  if (theme === "memories") {
+    grad.addColorStop(0, "#d8e2e8");
+    grad.addColorStop(1, "#b4c5d1");
+  } else if (theme === "satellite" || theme === "minimal") {
+    grad.addColorStop(0, "#0e293d");
+    grad.addColorStop(1, "#061321");
+  } else {
+    grad.addColorStop(0, "#0f1c30");
+    grad.addColorStop(1, "#060b14");
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle lat/lng graticule
+  ctx.strokeStyle = theme === "memories" ? "rgba(60,80,100,0.14)" : "rgba(56,189,248,0.08)";
+  ctx.lineWidth = Math.max(1, w / 1100);
+  for (let lat = -60; lat <= 80; lat += 10) {
+    const [, y] = project(lat, 0);
+    if (y < -20 || y > h + 20) continue;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  for (let lng = -180; lng <= 180; lng += 10) {
+    const [x] = project(0, lng);
+    if (x < -20 || x > w + 20) continue;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+
+  const landFill =
+    theme === "memories"
+      ? "#efe3c8"
+      : theme === "satellite" || theme === "minimal"
+      ? "#1d3b32"
+      : "#182438";
+  const borderCol =
+    theme === "memories"
+      ? "rgba(120, 92, 60, 0.45)"
+      : theme === "satellite" || theme === "minimal"
+      ? "rgba(148, 197, 175, 0.35)"
+      : "rgba(100, 145, 200, 0.32)";
+
+  const drawRing = (ring: number[][]) => {
+    if (!ring?.length) return;
+    ctx.beginPath();
+    for (let i = 0; i < ring.length; i++) {
+      const [px, py] = project(ring[i][1], ring[i][0]);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  ctx.fillStyle = landFill;
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = Math.max(1, w / 720);
+
+  for (const ft of geo?.features || []) {
+    const geom = ft?.geometry;
+    if (!geom) continue;
+    if (geom.type === "Polygon") {
+      for (const ring of geom.coordinates || []) {
+        drawRing(ring);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (geom.type === "MultiPolygon") {
+      for (const poly of geom.coordinates || []) {
+        for (const ring of poly || []) {
+          drawRing(ring);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+  }
+}
+
 export async function buildSceneMapCanvas(params: {
   bounds: GeoBounds;
   theme: VideoTheme;
@@ -238,6 +351,44 @@ export async function buildSceneMapCanvas(params: {
   const ctx = canvas.getContext("2d")!;
 
   let zoom = chooseZoom(bounds, width, height, provider.maxZoom);
+
+  if (provider.id === "natural_earth") {
+    const geo = await loadNaturalEarthGeoJson();
+    const projectMerc = (lat: number, lng: number): [number, number] => {
+      const [wxMin, wyMin] = latLngToWorldPx(bounds.max_lat, bounds.min_lng, zoom, TILE_SIZE);
+      const [wxMax, wyMax] = latLngToWorldPx(bounds.min_lat, bounds.max_lng, zoom, TILE_SIZE);
+      const [wx, wy] = latLngToWorldPx(lat, lng, zoom, TILE_SIZE);
+      const tripW = Math.max(40, wxMax - wxMin);
+      const tripH = Math.max(40, wyMax - wyMin);
+      const fitScale = Math.max(0.45, Math.min(2.6, Math.min((width * 0.85) / tripW, (height * 0.64) / tripH)));
+      const cropW = padW / fitScale;
+      const cropH = padH / fitScale;
+      const originX = (wxMin + wxMax) * 0.5 - cropW * 0.5;
+      const originY = (wyMin + wyMax) * 0.5 - cropH * 0.54;
+      return [(wx - originX) * fitScale, (wy - originY) * fitScale];
+    };
+    if (geo) {
+      drawNaturalEarthCanvas(ctx, padW, padH, theme, geo, projectMerc);
+    } else {
+      drawProceduralMap(ctx, padW, padH, theme, bounds);
+    }
+    return {
+      canvas,
+      zoom,
+      originWorldX: 0,
+      originWorldY: 0,
+      scaleX: 1,
+      scaleY: 1,
+      usedRealTiles: true,
+      bounds,
+      attribution: "Map data © Natural Earth (Public Domain)",
+      project: projectMerc,
+      release() {
+        canvas.width = 0;
+        canvas.height = 0;
+      },
+    };
+  }
 
   if (offlineOnly) {
     drawProceduralMap(ctx, padW, padH, theme, bounds);

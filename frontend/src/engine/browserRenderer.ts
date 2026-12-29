@@ -915,6 +915,73 @@ function renderFrameToCanvas(params: {
   ctx.fillText(mapCanvas.attribution, Math.round(24 * scale), H - Math.round(26 * scale));
 
   if (isClosing) {
+    // Sleek closing distance-per-trip summary card above attribution
+    const byTrip = new Map<number, { color: string; label: string; km: number }>();
+    for (const p of prevPaths) {
+      const idx = p.journey.trip_index || 1;
+      const cleanTo = isGenericAreaLabel(p.journey.end_label) ? "" : p.journey.end_label;
+      const cleanFrom = isGenericAreaLabel(p.journey.start_label) ? "" : p.journey.start_label;
+      const bestLabel = cleanTo || cleanFrom || `Trip ${idx}`;
+      const existing = byTrip.get(idx);
+      if (existing) {
+        existing.km += p.journey.distance_km;
+        if (existing.label.startsWith("Trip ") && !bestLabel.startsWith("Trip ")) {
+          existing.label = bestLabel;
+        }
+      } else {
+        byTrip.set(idx, {
+          color: p.journey.trip_color || "#22D3EE",
+          label: bestLabel,
+          km: p.journey.distance_km,
+        });
+      }
+    }
+    const tripRows = Array.from(byTrip.entries())
+      .sort((a, b) => b[1].km - a[1].km)
+      .slice(0, 6);
+    if (tripRows.length > 0) {
+      ctx.save();
+      const rowFont = Math.max(12, Math.round(20 * scale));
+      const rowH = Math.round(32 * scale);
+      const padX = Math.round(22 * scale);
+      const padY = Math.round(16 * scale);
+      const cardW = Math.min(W - Math.round(64 * scale), Math.round(680 * scale));
+      const cardH = padY * 2 + tripRows.length * rowH;
+      const cardX = (W - cardW) * 0.5;
+      const cardY = H - Math.round(78 * scale) - cardH;
+
+      ctx.fillStyle = theme === "memories" ? "rgba(38, 26, 14, 0.80)" : "rgba(6, 12, 24, 0.78)";
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, Math.round(16 * scale));
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textBaseline = "middle";
+      tripRows.forEach(([, info], rIdx) => {
+        const ry = cardY + padY + rIdx * rowH + rowH * 0.5;
+        // Color dot
+        ctx.beginPath();
+        ctx.arc(cardX + padX + Math.round(7 * scale), ry, Math.max(4, 7 * scale), 0, Math.PI * 2);
+        ctx.fillStyle = info.color;
+        ctx.fill();
+        // Name
+        ctx.textAlign = "left";
+        ctx.font = `600 ${rowFont}px "Plus Jakarta Sans", system-ui, sans-serif`;
+        ctx.fillStyle = "#f1f5f9";
+        const nm = info.label.length > 26 ? `${info.label.slice(0, 25)}…` : info.label;
+        ctx.fillText(nm, cardX + padX + Math.round(26 * scale), ry);
+        // Distance
+        ctx.textAlign = "right";
+        ctx.font = `700 ${rowFont}px "JetBrains Mono", monospace`;
+        ctx.fillStyle = "#ffffff";
+        const kmTxt = info.km >= 100 ? `${Math.round(info.km).toLocaleString()} km` : `${info.km.toFixed(1)} km`;
+        ctx.fillText(kmTxt, cardX + cardW - padX, ry);
+      });
+      ctx.restore();
+    }
+
     ctx.textAlign = "right";
     ctx.fillStyle = "rgba(255,255,255,0.92)";
     ctx.font = `700 ${Math.max(12, Math.round(18 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
