@@ -101,7 +101,7 @@ export function generateClientStoryboard(
       : "Timeline Recap";
 
   const totalDist = ordered.reduce((s, j) => s + j.distance_km, 0);
-  const title = (params.title || "").trim() || "My Travel Reel";
+  const title = (params.title || "").trim() || "My Travel Timeline";
   const allBounds = padBoundsMinSpan(computeBounds(coordsOf(ordered), 0.20) || timeline.bounds, 6.0);
   const allDiag = boundsDiagKm(allBounds);
 
@@ -170,10 +170,10 @@ export function generateClientStoryboard(
     const validDates = chunkDates.filter((d) => d !== "undated");
     const datePill =
       validDates.length === 1
-        ? `${tripTag} · ${prettyDate(validDates[0])}`
+        ? prettyDate(validDates[0])
         : validDates.length > 1
-        ? `${tripTag} · ${prettyShort(validDates[0])} — ${prettyShort(validDates[validDates.length - 1])}`
-        : tripTag;
+        ? `${prettyShort(validDates[0])} — ${prettyShort(validDates[validDates.length - 1])}`
+        : "";
     const sTitle =
       validDates.length === 1
         ? `Day ${idx + 1} · ${prettyShort(validDates[0])}`

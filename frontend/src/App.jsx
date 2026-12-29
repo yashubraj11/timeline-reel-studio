@@ -74,7 +74,7 @@ export default function App() {
   const [duration, setDuration] = useState(30);
   const [orientation, setOrientation] = useState("portrait");
   const [musicTrack, setMusicTrack] = useState("midnight-pulse");
-  const [title, setTitle] = useState("My Travel Reel");
+  const [title, setTitle] = useState("My Travel Timeline");
   const [dateStart, setDateStart] = useState("");
   const [dateEnd, setDateEnd] = useState("");
   const [filmGrain, setFilmGrain] = useState(true);
@@ -204,7 +204,7 @@ export default function App() {
         privacy,
         theme,
         durationSeconds: duration,
-        title: title || "My Travel Reel",
+        title: title || "My Travel Timeline",
       });
     },
     [deleteSource, duration, privacy, theme, title]
@@ -285,7 +285,7 @@ export default function App() {
         includedIds: selectedJourneys.map((j) => j.id),
         theme,
         durationSeconds: duration,
-        title: title || "My Travel Reel",
+        title: title || "My Travel Timeline",
       });
     }, 280);
     return () => clearTimeout(timer);
@@ -327,7 +327,7 @@ export default function App() {
           music_track: musicTrack,
           date_start: dateStart || null,
           date_end: dateEnd || null,
-          title: title || "My Travel Reel",
+          title: title || "My Travel Timeline",
           subtitle: null,
           included_journey_ids: selectedJourneys.map((j) => j.id),
           included_modes: modeFilter === "all" ? null : [modeFilter],

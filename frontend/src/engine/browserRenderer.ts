@@ -880,29 +880,56 @@ function renderFrameToCanvas(params: {
     }
   }
 
-  // Original top-center HUD with crisp readable shadows
+  // Original top-center HUD with highlighted enlarged heading + real route summary across ALL themes
   ctx.save();
   ctx.textAlign = "center";
-  ctx.shadowColor = "rgba(0,0,0,0.75)";
+  ctx.textBaseline = "alphabetic";
+  const headingText = title || "My Travel Timeline";
+  ctx.font = `900 ${Math.round(44 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(4, 8 * scale);
+  ctx.strokeStyle = "rgba(4, 10, 20, 0.92)";
+  ctx.shadowColor = theme === "memories" ? "rgba(251,191,36,0.45)" : "rgba(34,211,238,0.45)";
+  ctx.shadowBlur = Math.round(18 * scale);
+  ctx.strokeText(headingText, W * 0.5, Math.round(82 * scale));
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(headingText, W * 0.5, Math.round(82 * scale));
+
+  ctx.shadowColor = "rgba(0,0,0,0.78)";
   ctx.shadowBlur = Math.round(14 * scale);
   ctx.shadowOffsetY = Math.round(3 * scale);
-
-  ctx.fillStyle = "rgba(255,255,255,0.92)";
-  ctx.font = `600 ${Math.round(30 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  ctx.fillText(title || "Timeline Reel Studio", W * 0.5, Math.round(78 * scale));
-
   ctx.fillStyle = "#ffffff";
   ctx.font = `800 ${Math.round(92 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
   const kmText = drawnKm >= 100 ? Math.round(drawnKm).toLocaleString() : drawnKm.toFixed(1);
-  ctx.fillText(`${kmText} km`, W * 0.5, Math.round(166 * scale));
+  ctx.fillText(`${kmText} km`, W * 0.5, Math.round(170 * scale));
+
+  // Build real "From → To (→ Start)" trip route name instead of "TRIP 1–10"
+  const cleanDate = (scene.date_label || "").replace(/^TRIPS?\s+\d+(?:[–-]\d+)?\s*·?\s*/i, "").trim();
+  const realStops: string[] = [];
+  for (const sp of scenePaths) {
+    const f = isGenericAreaLabel(sp.journey.start_label) ? "" : sp.journey.start_label.trim();
+    const t = isGenericAreaLabel(sp.journey.end_label) ? "" : sp.journey.end_label.trim();
+    if (f && realStops[realStops.length - 1] !== f) realStops.push(f);
+    if (t && realStops[realStops.length - 1] !== t) realStops.push(t);
+  }
+  const routeSummary =
+    realStops.length >= 2
+      ? realStops.length <= 3
+        ? realStops.join(" → ")
+        : `${realStops[0]} → ${realStops[1]} → ${realStops[realStops.length - 1]}`
+      : realStops[0] || "";
 
   const subText = isClosing
     ? `${totalTrips} ${totalTrips === 1 ? "trip" : "trips"}${dateRangeLabel ? ` · ${dateRangeLabel}` : ""}`
-    : scene.date_label || "";
+    : routeSummary && cleanDate
+    ? `${routeSummary} · ${cleanDate}`
+    : routeSummary || cleanDate;
+
   if (subText) {
-    ctx.fillStyle = theme === "memories" ? "rgba(253,230,138,0.96)" : "rgba(34,211,238,0.96)";
-    ctx.font = `700 ${Math.round(24 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText(subText, W * 0.5, Math.round(212 * scale));
+    ctx.fillStyle = theme === "memories" ? "rgba(253,230,138,0.98)" : "rgba(34,211,238,0.98)";
+    ctx.font = `700 ${Math.round(25 * scale)}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    const clippedSub = subText.length > 52 ? `${subText.slice(0, 51)}…` : subText;
+    ctx.fillText(clippedSub, W * 0.5, Math.round(216 * scale));
   }
   ctx.restore();
 
@@ -1019,11 +1046,6 @@ function renderFrameToCanvas(params: {
       });
       ctx.restore();
     }
-
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.font = `700 ${Math.max(12, Math.round(18 * scale))}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    ctx.fillText("by Yashu · @yashu__b_raj", W - Math.round(24 * scale), H - Math.round(26 * scale));
   }
 }
 
