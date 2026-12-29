@@ -22,7 +22,7 @@ export default function Header({
         <div className="flex items-center gap-3 text-left">
           <button
             onClick={hasJob ? onReset : undefined}
-            className="flex h-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-sky-400 to-violet-500 p-[2px] shadow-lg shadow-cyan-500/25 transition hover:scale-[1.03]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-sky-400 to-violet-500 p-[2px] shadow-lg shadow-cyan-500/25 transition hover:scale-[1.03]"
             title={hasJob ? "Return to Import" : "Timeline Reel Studio · Yashu"}
           >
             <img
@@ -84,10 +84,10 @@ export default function Header({
           {onOpenVideos && (
             <button
               onClick={onOpenVideos}
-              className="flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-3 py-1 text-[11px] font-bold text-violet-200 transition hover:bg-violet-500/25"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-violet-400/35 bg-violet-500/15 px-3 py-1 text-[11px] font-bold text-violet-200 transition hover:bg-violet-500/25"
             >
-              <PlayCircle className="h-3.5 w-3.5 text-violet-300" />
-              <span>My Videos</span>
+              <PlayCircle className="h-3.5 w-3.5 shrink-0 text-violet-300" />
+              <span className="hidden xs:inline sm:inline">My Videos</span>
               {videoCount > 0 && (
                 <span className="rounded-full bg-violet-400/25 px-1.5 text-[10px] text-white">
                   {videoCount}
@@ -109,7 +109,7 @@ export default function Header({
             }`}
           >
             <Activity className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{backendOnline ? "Engine Online" : "Offline"}</span>
+            <span className="hidden sm:inline">{backendOnline ? "Local Ready" : "Offline"}</span>
           </span>
 
           {hasJob && (
