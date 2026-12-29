@@ -542,22 +542,30 @@ function drawPlaceCallouts(
     if (isGenericAreaLabel(cleanLabel)) continue;
     if (item.x < 18 || item.x > W - 18 || item.y < topSafe || item.y > botSafe) continue;
 
+    const isMinimal = theme === "minimal";
     const shortLabel = cleanLabel.length > 22 ? `${cleanLabel.slice(0, 21)}…` : cleanLabel;
 
-    // Location pin dot
+    // Location pin dot (elevated contrast halo on 3rd theme so it never merges with lines)
+    ctx.save();
+    if (isMinimal) {
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = Math.max(6, 12 * scale);
+    }
     ctx.beginPath();
-    ctx.arc(item.x, item.y, Math.max(3.5, (item.isOrigin ? 7.5 : 5.5) * scale), 0, Math.PI * 2);
+    ctx.arc(item.x, item.y, Math.max(4, (item.isOrigin ? 8.5 : isMinimal ? 7 : 5.5) * scale), 0, Math.PI * 2);
     ctx.fillStyle = item.isOrigin ? "#f43f5e" : "#ffffff";
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    ctx.lineWidth = Math.max(1.8, (isMinimal ? 3 : 2.2) * scale);
     ctx.strokeStyle = item.isOrigin ? "#ffffff" : item.color;
     ctx.stroke();
+    ctx.restore();
 
     const tw = ctx.measureText(shortLabel).width;
     const bw = tw + padX * 2;
     const bh = fontSize + padY * 2;
+    const liftY = isMinimal ? Math.round(28 * scale) : Math.round(12 * scale);
     const lx = Math.max(12, Math.min(W - bw - 12, item.x - bw * 0.5));
-    const ly = item.y - bh - Math.round(12 * scale);
+    const ly = item.y - bh - liftY;
     const box = { x1: lx - 4, y1: ly - 4, x2: lx + bw + 4, y2: ly + bh + 4 };
     if (box.y1 < topSafe - 16) continue;
 
@@ -567,32 +575,48 @@ function drawPlaceCallouts(
     if (overlaps) continue;
     placedBoxes.push(box);
 
-    // Subtle stem for Dark/Satellite
-    if (theme === "dark_map" || theme === "satellite") {
+    // Crisp vertical stem lifting the label cleanly ABOVE route lines
+    if (theme === "dark_map" || theme === "satellite" || isMinimal) {
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(item.x, item.y - 6 * scale);
+      ctx.moveTo(item.x, item.y - (isMinimal ? 8 : 6) * scale);
       ctx.lineTo(item.x, ly + bh);
-      ctx.strokeStyle = "rgba(255,255,255,0.55)";
-      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      ctx.strokeStyle = isMinimal ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.55)";
+      ctx.lineWidth = Math.max(1.2, (isMinimal ? 2.2 : 1.5) * scale);
       ctx.stroke();
+      ctx.restore();
     }
 
-    // Pill background matching theme
+    // Pill background matching theme (solid dark + colored border + shadow on 3rd theme)
+    ctx.save();
+    if (isMinimal) {
+      ctx.shadowColor = "rgba(0,0,0,0.88)";
+      ctx.shadowBlur = Math.max(8, 16 * scale);
+      ctx.shadowOffsetY = Math.round(3 * scale);
+    }
     ctx.fillStyle =
       theme === "memories"
         ? "rgba(252, 246, 232, 0.92)"
         : theme === "dark_map"
-        ? "rgba(7, 16, 28, 0.84)"
-        : "rgba(9, 14, 24, 0.78)";
-    ctx.strokeStyle = theme === "memories" ? "rgba(120, 80, 40, 0.45)" : "rgba(255,255,255,0.28)";
-    ctx.lineWidth = Math.max(1, 1.2 * scale);
+        ? "rgba(7, 16, 28, 0.86)"
+        : isMinimal
+        ? "rgba(5, 10, 20, 0.94)"
+        : "rgba(9, 14, 24, 0.80)";
+    ctx.strokeStyle =
+      theme === "memories"
+        ? "rgba(120, 80, 40, 0.45)"
+        : isMinimal
+        ? item.color
+        : "rgba(255,255,255,0.32)";
+    ctx.lineWidth = Math.max(1.2, (isMinimal ? 2.2 : 1.2) * scale);
     ctx.beginPath();
-    ctx.roundRect(lx, ly, bw, bh, Math.round(8 * scale));
+    ctx.roundRect(lx, ly, bw, bh, Math.round(9 * scale));
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
     ctx.textAlign = "center";
-    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#f8fafc";
+    ctx.fillStyle = theme === "memories" ? "#291a0d" : "#ffffff";
     ctx.fillText(shortLabel, lx + bw * 0.5, ly + bh * 0.5 + 1);
   }
   ctx.restore();
