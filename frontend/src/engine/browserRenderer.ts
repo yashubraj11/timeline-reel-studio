@@ -1194,9 +1194,11 @@ export async function renderClientVideoMp4(params: {
     framesTotal: frameCounts[idx],
   }));
 
-  // Resolve real offline city/town names (e.g. Bengaluru, Panaji, Hubballi, Davangere) without any API calls
+  // Resolve real area/taluk/district names (cached locally, rounded coords for privacy) with offline fallback
   const places = await loadPlaceGazetteer();
-  const enrichedJourneys = enrichJourneysWithPlaces(journeys, places);
+  const enrichedJourneys = await enrichJourneysWithPlaces(journeys, places, {
+    offlineOnly: config.privacy.offline_map_only,
+  });
   const journeyMap = new Map(enrichedJourneys.map((j) => [j.id, j]));
   const frameCanvas = document.createElement("canvas");
   frameCanvas.width = spec.width;

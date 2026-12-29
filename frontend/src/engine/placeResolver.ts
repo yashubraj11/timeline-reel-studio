@@ -74,18 +74,124 @@ export function resolveNearestPlace(
   return bestName;
 }
 
-export function enrichJourneysWithPlaces(
+const GEOCODE_CACHE_KEY = "trs_geocode_cache_v1";
+
+function readGeoCache(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(GEOCODE_CACHE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeGeoCache(cache: Record<string, string>): void {
+  try {
+    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(cache));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function extractBestAreaName(addr: Record<string, any> | undefined, preferLocal: boolean): string {
+  if (!addr) return "";
+  const candidates = preferLocal
+    ? [
+        addr.neighbourhood,
+        addr.suburb,
+        addr.city_district,
+        addr.town,
+        addr.village,
+        addr.municipality,
+        addr.county,
+        addr.state_district,
+        addr.city,
+      ]
+    : [
+        addr.town,
+        addr.city,
+        addr.municipality,
+        addr.county,
+        addr.state_district,
+        addr.suburb,
+        addr.village,
+      ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim().length >= 2) {
+      return c
+        .replace(/\s+(Taluk|Tehsil|District|Division)$/i, "")
+        .trim();
+    }
+  }
+  return "";
+}
+
+async function lookupRoundedArea(
+  lat: number,
+  lng: number,
+  preferLocal: boolean,
+  cache: Record<string, string>
+): Promise<string> {
+  // Round to ~1.1 km grid so exact home/street coordinates are never transmitted
+  const rLat = Math.round(lat * 100) / 100;
+  const rLng = Math.round(lng * 100) / 100;
+  const key = `${preferLocal ? "L" : "R"}:${rLat.toFixed(2)},${rLng.toFixed(2)}`;
+  if (key in cache) return cache[key];
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3000);
+  try {
+    const zoom = preferLocal ? 14 : 11;
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${rLat}&lon=${rLng}&zoom=${zoom}&addressdetails=1&accept-language=en`;
+    const resp = await fetch(url, { signal: ctrl.signal });
+    if (!resp.ok) return "";
+    const data = await resp.json();
+    const name = extractBestAreaName(data?.address, preferLocal);
+    if (name) {
+      cache[key] = name;
+      writeGeoCache(cache);
+    }
+    return name;
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function enrichJourneysWithPlaces(
   journeys: JourneySegment[],
-  places: PlaceEntry[]
-): JourneySegment[] {
-  if (!places?.length || !journeys?.length) return journeys;
-  return journeys.map((j) => {
-    const startLabel = isPlaceholderLabel(j.start_label)
-      ? resolveNearestPlace(j.start_location.lat, j.start_location.lng, places, 85) || j.start_label
-      : j.start_label;
-    const endLabel = isPlaceholderLabel(j.end_label)
-      ? resolveNearestPlace(j.end_location.lat, j.end_location.lng, places, 85) || j.end_label
-      : j.end_label;
+  places: PlaceEntry[],
+  options?: { offlineOnly?: boolean }
+): Promise<JourneySegment[]> {
+  if (!journeys?.length) return journeys;
+  const cache = options?.offlineOnly ? {} : readGeoCache();
+  let liveLookupsLeft = options?.offlineOnly ? 0 : 12;
+
+  const resolveSmart = async (lat: number, lng: number, preferLocal: boolean, fallbackLabel: string): Promise<string> => {
+    if (!isPlaceholderLabel(fallbackLabel)) return fallbackLabel;
+    // Check instant localStorage cache first
+    const rLat = Math.round(lat * 100) / 100;
+    const rLng = Math.round(lng * 100) / 100;
+    const key = `${preferLocal ? "L" : "R"}:${rLat.toFixed(2)},${rLng.toFixed(2)}`;
+    if (!options?.offlineOnly && cache[key]) return cache[key];
+
+    if (!options?.offlineOnly && liveLookupsLeft > 0) {
+      liveLookupsLeft--;
+      const area = await lookupRoundedArea(lat, lng, preferLocal, cache);
+      if (area) {
+        await new Promise((r) => setTimeout(r, 150));
+        return area;
+      }
+    }
+    return resolveNearestPlace(lat, lng, places, 85) || fallbackLabel;
+  };
+
+  const out: JourneySegment[] = [];
+  for (const j of journeys) {
+    const isLocalTrip = j.distance_km > 0 && j.distance_km < 35;
+    const startLabel = await resolveSmart(j.start_location.lat, j.start_location.lng, isLocalTrip, j.start_label);
+    const endLabel = await resolveSmart(j.end_location.lat, j.end_location.lng, isLocalTrip, j.end_label);
 
     // Populate major intermediate passing towns along longer routes (> 45 km)
     let viaPoints = j.via_points || [];
@@ -109,11 +215,12 @@ export function enrichJourneysWithPlaces(
       if (found.length) viaPoints = found;
     }
 
-    return {
+    out.push({
       ...j,
       start_label: startLabel,
       end_label: endLabel,
       via_points: viaPoints,
-    };
-  });
+    });
+  }
+  return out;
 }
