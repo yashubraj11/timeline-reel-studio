@@ -51,7 +51,7 @@ export function resolveNearestPlace(
   lat: number,
   lng: number,
   places: PlaceEntry[],
-  maxDistKm = 85
+  maxDistKm = 25
 ): string {
   if (!places?.length || !Number.isFinite(lat) || !Number.isFinite(lng)) return "";
   // Quick bounding-box pre-filter (~1 deg ~ 111 km)
@@ -119,7 +119,7 @@ function extractBestAreaName(addr: Record<string, any> | undefined, preferLocal:
   for (const c of candidates) {
     if (typeof c === "string" && c.trim().length >= 2) {
       return c
-        .replace(/\s+(Taluk|Tehsil|District|Division)$/i, "")
+        .replace(/\s+(Taluku|Taluka|Taluk|Tehsil|Hobli|District|Division)$/i, "")
         .trim();
     }
   }
@@ -184,7 +184,7 @@ export async function enrichJourneysWithPlaces(
         return area;
       }
     }
-    return resolveNearestPlace(lat, lng, places, 85) || fallbackLabel;
+    return resolveNearestPlace(lat, lng, places, 25) || fallbackLabel;
   };
 
   const out: JourneySegment[] = [];
@@ -206,7 +206,7 @@ export async function enrichJourneysWithPlaces(
         const frac = s / sampleCount;
         const idx = Math.min(j.waypoints.length - 1, Math.round(frac * (j.waypoints.length - 1)));
         const wp = j.waypoints[idx];
-        const nm = resolveNearestPlace(wp.lat, wp.lng, places, 38);
+        const nm = resolveNearestPlace(wp.lat, wp.lng, places, 18);
         if (nm && !seen.has(nm.toLowerCase())) {
           seen.add(nm.toLowerCase());
           found.push({ lat: wp.lat, lng: wp.lng, label: nm, frac });
